@@ -5,6 +5,7 @@ Compiles and dispatches weekly academic risk summaries every Saturday at 12:00 A
 2. Principal Copy: Consolidated across all active ARAL classes for the current semester.
 """
 
+from concurrent.futures import ThreadPoolExecutor
 import logging
 import re
 from datetime import timedelta
@@ -19,8 +20,11 @@ from services.email_service import (
     send_weekly_risk_digest_email,
 )
 from utilities.audit import log_audit_event
+from utilities.helpers import get_active_program_config
 
 logger = logging.getLogger(__name__)
+
+MAX_DIGEST_EMAIL_WORKERS = 5
 
 
 def _get_testing_digest_lock() -> str:
@@ -221,7 +225,12 @@ def prefetch_student_records(student_ids: list, active_sy: SchoolYear | None) ->
     return grades_by_student, att_by_student
 
 
-def compute_student_weekly_metrics(student: User, grades_by_student: dict, att_by_student: dict) -> dict:
+def compute_student_weekly_metrics(
+    student: User,
+    grades_by_student: dict,
+    att_by_student: dict,
+    prog_cfg: dict | None = None,
+) -> dict:
     """
     Compute attendance rate, average score, and early warning composite score
     strictly matching frontend/src/utils/analyticsHelpers.ts (computeStudentRiskRows):
@@ -252,8 +261,8 @@ def compute_student_weekly_metrics(student: User, grades_by_student: dict, att_b
     else:
         score_avg = 100.0
 
-    from utilities.helpers import get_active_program_config
-    prog_cfg = get_active_program_config()
+    if prog_cfg is None:
+        prog_cfg = get_active_program_config()
 
     composite_score = round(
         (attendance_rate * prog_cfg['attendance_weight']) + (score_avg * prog_cfg['score_weight']),
@@ -282,17 +291,18 @@ def compute_student_weekly_metrics(student: User, grades_by_student: dict, att_b
     }
 
 
-def generate_weekly_tutor_digest(
+def _prepare_weekly_tutor_digest(
     tutor: User,
     target_email: str | None = None,
     dry_run: bool = False,
     prefetched_context: dict | None = None,
 ) -> dict:
     """
-    Generate and send the Saturday 12:00 AM PHT High Risk Summary for a single Tutor,
-    divided by handled class.
+    Compute the Saturday 12:00 AM PHT High Risk Summary payload for a single Tutor
+    without performing network I/O or audit writes.
     """
     sem_ctx = (prefetched_context or {}).get('sem_ctx') or get_active_semester_context()
+    prog_cfg = (prefetched_context or {}).get('prog_cfg') or get_active_program_config()
 
     if prefetched_context and 'students_by_tutor' in prefetched_context:
         handled_students = list(prefetched_context['students_by_tutor'].get(str(tutor.id), []))
@@ -304,14 +314,16 @@ def generate_weekly_tutor_digest(
     if not handled_students:
         logger.info('Tutor %s has no active assigned students in %s. Digest skipped.', tutor.email, sem_ctx['semester_label'])
         return {
-            'tutor_id': str(tutor.id),
-            'tutor_name': format_staff_display_name(tutor, 'Tutor'),
-            'tutor_email': tutor.email,
-            'total_students': 0,
-            'total_classes': 0,
-            'high_risk_count': 0,
-            'status': 'skipped_no_students',
-            'send_success': False,
+            'skip_result': {
+                'tutor_id': str(tutor.id),
+                'tutor_name': format_staff_display_name(tutor, 'Tutor'),
+                'tutor_email': tutor.email,
+                'total_students': 0,
+                'total_classes': 0,
+                'high_risk_count': 0,
+                'status': 'skipped_no_students',
+                'send_success': False,
+            }
         }
 
     if prefetched_context and 'grades_by_student' in prefetched_context and 'att_by_student' in prefetched_context:
@@ -325,7 +337,7 @@ def generate_weekly_tutor_digest(
     high_risk_all: list[dict] = []
 
     for s in handled_students:
-        metrics = compute_student_weekly_metrics(s, grades_by_student, att_by_student)
+        metrics = compute_student_weekly_metrics(s, grades_by_student, att_by_student, prog_cfg=prog_cfg)
         cls_name = metrics['class_section']
         if cls_name not in grouped_classes:
             grouped_classes[cls_name] = {
@@ -355,16 +367,18 @@ def generate_weekly_tutor_digest(
             sem_ctx['semester_label'],
         )
         return {
-            'tutor_id': str(tutor.id),
-            'tutor_name': tutor_display_name,
-            'tutor_email': tutor.email,
-            'dispatched_to': None,
-            'total_students': len(handled_students),
-            'total_classes': len(class_groups),
-            'high_risk_count': 0,
-            'status': 'skipped_zero_high_risk',
-            'send_success': False,
-            'dry_run': dry_run,
+            'skip_result': {
+                'tutor_id': str(tutor.id),
+                'tutor_name': tutor_display_name,
+                'tutor_email': tutor.email,
+                'dispatched_to': None,
+                'total_students': len(handled_students),
+                'total_classes': len(class_groups),
+                'high_risk_count': 0,
+                'status': 'skipped_zero_high_risk',
+                'send_success': False,
+                'dry_run': dry_run,
+            }
         }
 
     resolved_to_email = resolve_digest_recipient(tutor.email, target_email)
@@ -380,42 +394,96 @@ def generate_weekly_tutor_digest(
         'total_classes': len(class_groups),
     }
 
-    send_success = False
-    if not dry_run:
-        if resolved_to_email and not resolved_to_email.lower().endswith('@aralert.local'):
-            send_success = send_weekly_risk_digest_email(tutor, digest_data, to_email=resolved_to_email)
-            log_audit_event(
-                'WEEKLY_TUTOR_RISK_DIGEST_SENT',
-                user=tutor,
-                details={
-                    'tutor_email': tutor.email,
-                    'target_recipient': resolved_to_email,
-                    'academic_term': sem_ctx['semester_label'],
-                    'total_handled': len(handled_students),
-                    'total_classes': len(class_groups),
-                    'high_risk_count': len(high_risk_all),
-                    'send_success': send_success,
-                },
-            )
-    else:
-        send_success = True
+    should_send = bool(
+        not dry_run and resolved_to_email and not resolved_to_email.lower().endswith('@aralert.local')
+    )
 
     return {
-        'tutor_id': str(tutor.id),
-        'tutor_name': tutor_display_name,
-        'tutor_email': tutor.email,
-        'dispatched_to': resolved_to_email if not dry_run else (resolved_to_email or 'dry-run'),
+        'skip_result': None,
+        'tutor': tutor,
+        'tutor_display_name': tutor_display_name,
+        'resolved_to_email': resolved_to_email,
+        'digest_data': digest_data,
+        'sem_ctx': sem_ctx,
         'total_students': len(handled_students),
         'total_classes': len(class_groups),
         'high_risk_count': len(high_risk_all),
+        'dry_run': dry_run,
+        'should_send': should_send,
+    }
+
+
+def _finalize_weekly_tutor_digest(prepared: dict, send_success: bool) -> dict:
+    """Record audit log (main thread) and return standardized tutor digest result dict."""
+    tutor = prepared['tutor']
+    resolved_to_email = prepared['resolved_to_email']
+    dry_run = prepared['dry_run']
+
+    if prepared['should_send']:
+        log_audit_event(
+            'WEEKLY_TUTOR_RISK_DIGEST_SENT',
+            user=tutor,
+            details={
+                'tutor_email': tutor.email,
+                'target_recipient': resolved_to_email,
+                'academic_term': prepared['sem_ctx']['semester_label'],
+                'total_handled': prepared['total_students'],
+                'total_classes': prepared['total_classes'],
+                'high_risk_count': prepared['high_risk_count'],
+                'send_success': send_success,
+            },
+        )
+
+    return {
+        'tutor_id': str(tutor.id),
+        'tutor_name': prepared['tutor_display_name'],
+        'tutor_email': tutor.email,
+        'dispatched_to': resolved_to_email if not dry_run else (resolved_to_email or 'dry-run'),
+        'total_students': prepared['total_students'],
+        'total_classes': prepared['total_classes'],
+        'high_risk_count': prepared['high_risk_count'],
         'send_success': send_success,
         'dry_run': dry_run,
     }
 
 
+def generate_weekly_tutor_digest(
+    tutor: User,
+    target_email: str | None = None,
+    dry_run: bool = False,
+    prefetched_context: dict | None = None,
+) -> dict:
+    """
+    Generate and send the Saturday 12:00 AM PHT High Risk Summary for a single Tutor,
+    divided by handled class.
+    """
+    prepared = _prepare_weekly_tutor_digest(
+        tutor,
+        target_email=target_email,
+        dry_run=dry_run,
+        prefetched_context=prefetched_context,
+    )
+    if prepared.get('skip_result') is not None:
+        return prepared['skip_result']
+
+    if prepared['dry_run']:
+        send_success = True
+    elif prepared['should_send']:
+        send_success = send_weekly_risk_digest_email(
+            tutor,
+            prepared['digest_data'],
+            to_email=prepared['resolved_to_email'],
+        )
+    else:
+        send_success = False
+
+    return _finalize_weekly_tutor_digest(prepared, send_success)
+
+
 def build_consolidated_principal_digest_payload(prefetched_context: dict | None = None) -> dict:
     """Compile the consolidated High Risk payload across all active ARAL learners in the current semester."""
     sem_ctx = (prefetched_context or {}).get('sem_ctx') or get_active_semester_context()
+    prog_cfg = (prefetched_context or {}).get('prog_cfg') or get_active_program_config()
     all_students = list(
         (prefetched_context or {}).get('all_students')
         or get_active_semester_students_qs(sem_ctx['current_semester'])
@@ -433,7 +501,7 @@ def build_consolidated_principal_digest_payload(prefetched_context: dict | None 
     total_high_risk = 0
 
     for s in all_students:
-        metrics = compute_student_weekly_metrics(s, grades_by_student, att_by_student)
+        metrics = compute_student_weekly_metrics(s, grades_by_student, att_by_student, prog_cfg=prog_cfg)
         assigned_tutor = getattr(s, 'assigned_tutor', None)
         tutor_key = str(assigned_tutor.id) if assigned_tutor else 'tba'
         tutor_name = format_staff_display_name(assigned_tutor, 'TBA') if assigned_tutor else 'TBA'
@@ -591,6 +659,7 @@ def run_all_weekly_principal_digests(
 def _build_bulk_prefetched_context() -> dict:
     """Build shared O(1) prefetched data for both Tutor and Principal weekly digests."""
     sem_ctx = get_active_semester_context()
+    prog_cfg = get_active_program_config()
     all_students = list(get_active_semester_students_qs(sem_ctx['current_semester']))
     student_ids = [s.id for s in all_students]
     grades_by_student, att_by_student = prefetch_student_records(student_ids, sem_ctx['active_sy'])
@@ -602,6 +671,7 @@ def _build_bulk_prefetched_context() -> dict:
 
     return {
         'sem_ctx': sem_ctx,
+        'prog_cfg': prog_cfg,
         'all_students': all_students,
         'students_by_tutor': students_by_tutor,
         'grades_by_student': grades_by_student,
@@ -623,31 +693,73 @@ def run_all_weekly_tutor_digests(
         .exclude(email='')
     )
 
-    results = []
-    for tutor in tutors:
+    results: list[dict | None] = [None] * len(tutors)
+    pending_dispatches: list[tuple[int, dict]] = []
+
+    for idx, tutor in enumerate(tutors):
         try:
-            res = generate_weekly_tutor_digest(
+            prepared = _prepare_weekly_tutor_digest(
                 tutor,
                 target_email=target_email,
                 dry_run=dry_run,
                 prefetched_context=ctx,
             )
-            results.append(res)
+            if prepared.get('skip_result') is not None:
+                results[idx] = prepared['skip_result']
+            elif prepared['dry_run']:
+                results[idx] = _finalize_weekly_tutor_digest(prepared, True)
+            elif not prepared['should_send']:
+                results[idx] = _finalize_weekly_tutor_digest(prepared, False)
+            else:
+                pending_dispatches.append((idx, prepared))
         except Exception as exc:
             logger.exception('Error generating weekly digest for tutor %s: %s', tutor.email, exc)
-            results.append({
+            results[idx] = {
                 'tutor_id': str(tutor.id),
                 'tutor_email': tutor.email,
                 'error': str(exc),
                 'send_success': False,
-            })
+            }
 
-    total_sent = sum(1 for r in results if r.get('send_success'))
+    if pending_dispatches:
+        def _dispatch_one(prepared_item: dict) -> tuple[bool, Exception | None]:
+            try:
+                ok = send_weekly_risk_digest_email(
+                    prepared_item['tutor'],
+                    prepared_item['digest_data'],
+                    to_email=prepared_item['resolved_to_email'],
+                )
+                return ok, None
+            except Exception as exc:
+                return False, exc
+
+        worker_count = min(MAX_DIGEST_EMAIL_WORKERS, len(pending_dispatches))
+        with ThreadPoolExecutor(max_workers=worker_count) as executor:
+            futures = [
+                (idx, prepared, executor.submit(_dispatch_one, prepared))
+                for idx, prepared in pending_dispatches
+            ]
+            for idx, prepared, future in futures:
+                send_success, exc = future.result()
+                if exc is not None:
+                    tutor = prepared['tutor']
+                    logger.exception('Error sending weekly digest for tutor %s: %s', tutor.email, exc)
+                    results[idx] = {
+                        'tutor_id': str(tutor.id),
+                        'tutor_email': tutor.email,
+                        'error': str(exc),
+                        'send_success': False,
+                    }
+                else:
+                    results[idx] = _finalize_weekly_tutor_digest(prepared, send_success)
+
+    final_results = [r for r in results if r is not None]
+    total_sent = sum(1 for r in final_results if r.get('send_success'))
     return {
         'total_tutors': len(tutors),
-        'total_processed': len(results),
+        'total_processed': len(final_results),
         'total_sent': total_sent,
-        'results': results,
+        'results': final_results,
     }
 
 
