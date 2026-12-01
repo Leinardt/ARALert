@@ -207,81 +207,119 @@ interface EventCategoryGroup {
 
 const EVENT_CATEGORIES: EventCategoryGroup[] = [
   {
-    category: 'Authentication & Security',
+    category: 'Authentication, Session & Privacy',
     options: [
-      { value: 'LOGIN_SUCCESS', label: 'Login Success' },
-      { value: 'GOOGLE_LOGIN_SUCCESS', label: 'Google Login (Staff)' },
-      { value: 'STUDENT_LOGIN_SUCCESS', label: 'Student Portal Login' },
-      { value: 'LOGOUT_SUCCESS', label: 'Logout Success' },
+      { value: 'LOGIN_SUCCESS', label: 'All Logins (Success)' },
+      { value: 'GOOGLE_LOGIN_SUCCESS', label: 'Staff Google Login' },
+      { value: 'STUDENT_LOGIN_SUCCESS', label: 'Student LRN Login' },
+      { value: 'LOGOUT_SUCCESS', label: 'User Logout' },
       { value: 'LOGIN_FAILED', label: 'Login Failed / Unauthorized' },
       { value: 'LOGIN_RATE_LIMITED', label: 'Login Rate Limited' },
+      { value: 'PRIVACY_CONSENT_ACCEPTED', label: 'RA 10173 Privacy Consent Accepted' },
     ],
   },
   {
-    category: 'Academic Grades & Scores',
+    category: 'Session Attendance',
     options: [
-      { value: 'GRADE_RECORDED', label: 'Academic Grade Recorded' },
-      { value: 'GRADE_UPDATED', label: 'Academic Grade Updated' },
-      { value: 'GRADE_DELETED', label: 'Academic Grade Deleted' },
-    ],
-  },
-  {
-    category: 'Attendance & DTR Operations',
-    options: [
-      { value: 'ATTENDANCE_QR_SCANNED', label: 'Student QR Attendance Scanned' },
-      { value: 'ATTENDANCE_MANUAL_LOGGED', label: 'Manual Attendance Logged' },
-      { value: 'ATTENDANCE_SESSION_CREATED', label: 'Attendance QR Session Generated' },
+      { value: 'ATTENDANCE_SESSION_CREATED', label: 'Attendance QR Session Opened' },
       { value: 'ATTENDANCE_SESSION_CLOSED', label: 'Attendance QR Session Closed' },
-      { value: 'ATTENDANCE_STAFF_CLOCK_IN', label: 'Staff DTR Clock In Scanned' },
-      { value: 'ATTENDANCE_STAFF_CLOCK_OUT', label: 'Staff DTR Clock Out Scanned' },
+      { value: 'ATTENDANCE_QR_SCANNED', label: 'Attendance Scanned (QR / PIN)' },
+      { value: 'ATTENDANCE_STUDENT_SCANNED_BY_TUTOR', label: 'Tutor Scanned Student QR / PIN' },
+      { value: 'ATTENDANCE_MANUAL_SESSION_LOGGED', label: 'Manual Attendance Session Logged' },
+      { value: 'ATTENDANCE_MANUAL_LOGGED', label: 'Single Manual Attendance Logged' },
+      { value: 'ATTENDANCE_RECORD_UPDATED', label: 'Attendance Record Updated' },
+      { value: 'ATTENDANCE_RECORD_DELETED', label: 'Attendance Record Deleted' },
     ],
   },
   {
-    category: 'Risk Assessment & Interventions',
+    category: 'Intervention Scores & Milestones',
     options: [
-      { value: 'STUDENT_INTERVENTION_ACKNOWLEDGED', label: 'Student Acknowledged High Risk Alert' },
+      { value: 'GRADE_RECORDED', label: 'Intervention / Milestone Score Recorded' },
+      { value: 'GRADE_UPDATED', label: 'Intervention / Milestone Score Updated' },
+      { value: 'GRADE_DELETED', label: 'Intervention / Milestone Score Deleted' },
+      { value: 'ARAL_LEVEL_PROGRESSION_UPDATED', label: 'ARAL Level Progression Evaluated' },
     ],
   },
   {
-    category: 'Learner & Account Lifecycle',
+    category: 'Risk Alerts & Advisory Notes',
+    options: [
+      { value: 'ACADEMIC_RISK_NOTE_RECORDED', label: 'High-Risk Advisory Note Sent' },
+      { value: 'PRINCIPAL_NOTE_ACKNOWLEDGED', label: 'Tutor Acknowledged Principal Note' },
+      { value: 'STUDENT_INTERVENTION_ACKNOWLEDGED', label: 'Student Acknowledged Tutor Note' },
+      { value: 'ACADEMIC_RISK_NOTE_DELETED', label: 'High-Risk Advisory Note Deleted' },
+      { value: 'WEEKLY_TUTOR_RISK_DIGEST_SENT', label: 'Weekly High-Risk Email Sent (Tutor)' },
+      { value: 'WEEKLY_PRINCIPAL_RISK_DIGEST_SENT', label: 'Weekly High-Risk Email Sent (Principal)' },
+      { value: 'WEEKLY_RISK_DIGEST_BATCH_COMPLETED', label: 'Weekly High-Risk Email Batch Completed' },
+    ],
+  },
+  {
+    category: 'Accounts, Assignments & Profile Requests',
     options: [
       { value: 'USER_CREATED', label: 'User Enrolled / Created' },
-      { value: 'USER_UPDATED', label: 'User Profile Updated' },
+      { value: 'USER_UPDATED', label: 'User / Student Details Updated' },
       { value: 'USER_ACTIVATED_BY_SUPERADMIN', label: 'Account Activated by SuperAdmin' },
       { value: 'USER_ACTIVATED_BY_ADMIN', label: 'Account Activated by Admin' },
       { value: 'USER_DEACTIVATED_BY_SUPERADMIN', label: 'Account Deactivated by SuperAdmin' },
       { value: 'USER_DEACTIVATED_BY_ADMIN', label: 'Account Deactivated by Admin' },
       { value: 'TUTOR_ASSIGNED', label: 'Tutor Assigned to Student' },
-      { value: 'BULK_TUTOR_ASSIGNED', label: 'Bulk Cohort Assigned to Tutor' },
-      { value: 'STUDENT_EDIT_REQUEST_SUBMITTED', label: 'Student Record Correction Submitted' },
-      { value: 'STUDENT_EDIT_REQUEST_APPROVED', label: 'Student Record Correction Approved' },
-      { value: 'STUDENT_EDIT_REQUEST_REJECTED', label: 'Student Record Correction Rejected' },
-      { value: 'ALLOWED_EMAIL_ADDED', label: 'Allowed Email Added' },
-      { value: 'ALLOWED_EMAIL_REMOVED', label: 'Allowed Email Removed' },
+      { value: 'BULK_TUTOR_ASSIGNED', label: 'Bulk Students Assigned to Tutor' },
+      { value: 'ALLOWED_EMAIL_ADDED', label: 'Authorized Staff Email Added' },
+      { value: 'ALLOWED_EMAIL_REMOVED', label: 'Authorized Staff Email Removed' },
+      { value: 'PROFILE_EDIT_REQUEST_SUBMITTED', label: 'Profile Edit Request Submitted' },
+      { value: 'PROFILE_EDIT_REQUEST_APPROVED', label: 'Profile Edit Request Approved' },
+      { value: 'PROFILE_EDIT_REQUEST_REJECTED', label: 'Profile Edit Request Rejected' },
+      { value: 'PROFILE_EDIT_REQUEST_CANCELLED', label: 'Profile Edit Request Cancelled' },
     ],
   },
   {
-    category: 'Evaluations & Transitions',
+    category: 'Evaluations & Term Transitions',
     options: [
       { value: 'MOSY_FINALIZED', label: 'MOSY Evaluation Finalized' },
-      { value: 'SEMESTER_TRANSITION_SET', label: 'Semester Milestone Set' },
+      { value: 'SEMESTER_TRANSITION_SET', label: 'Active Semester Updated' },
       { value: 'SCHOOL_YEAR_TRANSITION', label: 'School Year Transition Executed' },
-      { value: 'SUMMER_REMEDIATION_STARTED', label: 'Summer Remediation Started' },
-      { value: 'SUMMER_EVALUATION_RECORDED', label: 'Summer Evaluation Recorded' },
+      { value: 'SUMMER_REMEDIATION_STARTED', label: 'ARAL Summer Remediation Started' },
+      { value: 'SUMMER_EVALUATION_RECORDED', label: 'ARAL Summer Evaluation Recorded' },
+    ],
+  },
+  {
+    category: 'Support Tickets & Announcements',
+    options: [
+      { value: 'PROBLEM_TICKET_SUBMITTED', label: 'Support Ticket Submitted' },
+      { value: 'PROBLEM_TICKET_CLAIMED', label: 'Support Ticket Claimed' },
+      { value: 'PROBLEM_TICKET_REOPENED', label: 'Support Ticket Reopened' },
+      { value: 'PROBLEM_TICKET_RESOLVED', label: 'Support Ticket Resolved' },
+      { value: 'PROBLEM_TICKET_DISMISSED', label: 'Support Ticket Dismissed' },
+      { value: 'SYSTEM_ANNOUNCEMENT_CREATED', label: 'System Announcement Published' },
+      { value: 'SYSTEM_ANNOUNCEMENT_DEACTIVATED', label: 'System Announcement Deactivated' },
     ],
   },
   {
     category: 'System & Program Configuration',
     options: [
-      { value: 'PROGRAM_CONFIGURATION_UPDATED', label: 'ARAL Program Configuration Updated' },
-      { value: 'SCHOOL_YEAR_MANAGED', label: 'Active School Year Updated' },
+      { value: 'PROGRAM_CONFIGURATION_UPDATED', label: 'ARAL Program Settings Updated' },
+      { value: 'SCHOOL_YEAR_MANAGED', label: 'School Year Managed' },
       { value: 'ASSESSMENT_WINDOW_TOGGLED', label: 'Assessment Window Toggled' },
     ],
   },
 ];
 
+const EXTRA_EVENT_LABELS: Record<string, string> = {
+  GOOGLE_LOGIN_INVALID_TOKEN: 'Google Login Invalid Token',
+  GOOGLE_LOGIN_UNREGISTERED_EMAIL: 'Unregistered Staff Email Blocked',
+  GOOGLE_LOGIN_RATE_LIMITED: 'Staff Login Rate Limited',
+  STUDENT_LOGIN_FAILED: 'Student LRN Login Failed',
+  STUDENT_LOGIN_RATE_LIMITED: 'Student Login Rate Limited',
+  LOGOUT_FAILED: 'Logout Failed (Invalid Token)',
+  PROFILE_UPDATED: 'Own Profile Updated',
+  ATTENDANCE_RECORDS_DELETED: 'Session Attendance Records Deleted',
+  STUDENT_EDIT_REQUEST_SUBMITTED: 'Profile Edit Request Submitted',
+  STUDENT_EDIT_REQUEST_APPROVED: 'Profile Edit Request Approved',
+  STUDENT_EDIT_REQUEST_REJECTED: 'Profile Edit Request Rejected',
+};
+
 const getEventLabel = (val: string): string => {
   if (!val) return 'ALL EVENTS';
+  if (EXTRA_EVENT_LABELS[val]) return EXTRA_EVENT_LABELS[val];
   for (const group of EVENT_CATEGORIES) {
     const found = group.options.find((o) => o.value === val);
     if (found) return found.label;
@@ -599,7 +637,7 @@ export const AuditLog: React.FC = () => {
             <span className="text-[11px] font-semibold text-slate-400">Active Filters:</span>
             {eventFilter && (
               <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border border-slate-200 dark:border-zinc-700 flex items-center gap-1.5">
-                Event: {eventFilter.replace(/_/g, ' ')}
+                Event: {getEventLabel(eventFilter)}
                 <button
                   type="button"
                   onClick={() => {
@@ -705,8 +743,8 @@ export const AuditLog: React.FC = () => {
                         {/* Pinned Sticky Column: Event Name + Timestamp underneath */}
                         <td className="sticky left-0 z-10 bg-white dark:bg-[#0A0A0A] w-[135px] min-w-[135px] max-w-[135px] px-3 py-2.5 shadow-[3px_0_5px_-1px_rgba(0,0,0,0.06)] dark:shadow-[3px_0_5px_-1px_rgba(0,0,0,0.5)] border-r border-gray-100 dark:border-[#1A1A1A]">
                           <div className="flex flex-col min-w-0">
-                            <span className="font-bold text-[11px] text-gray-900 dark:text-slate-100 truncate leading-snug" title={log.action.replace(/_/g, ' ')}>
-                              {log.action.replace(/_/g, ' ')}
+                            <span className="font-bold text-[11px] text-gray-900 dark:text-slate-100 truncate leading-snug" title={`${getEventLabel(log.action)} (${log.action})`}>
+                              {getEventLabel(log.action)}
                             </span>
                             <span className="text-[10px] font-mono text-gray-400 dark:text-slate-500 truncate mt-0.5">
                               {log.timestamp}
@@ -796,8 +834,8 @@ export const AuditLog: React.FC = () => {
                         </td>
 
                         {/* EVENT */}
-                        <td className="px-4 py-3 whitespace-nowrap text-xs font-semibold text-gray-900 dark:text-slate-100">
-                          {log.action.replace(/_/g, ' ')}
+                        <td className="px-4 py-3 whitespace-nowrap text-xs font-semibold text-gray-900 dark:text-slate-100" title={log.action}>
+                          {getEventLabel(log.action)}
                         </td>
 
                         {/* TARGET */}

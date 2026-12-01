@@ -674,7 +674,7 @@ class AcademicRiskDetailView(generics.RetrieveUpdateDestroyAPIView):
         if not old_risk.student_acknowledged and risk.student_acknowledged:
             if user.role == 'tutor' and is_principal_tutor_note:
                 log_audit_event(
-                    'ACADEMIC_RISK_NOTE_RECORDED',
+                    'PRINCIPAL_NOTE_ACKNOWLEDGED',
                     user=user,
                     request=self.request,
                     details={
@@ -723,6 +723,18 @@ class AcademicRiskDetailView(generics.RetrieveUpdateDestroyAPIView):
         if not user.is_superuser and user.role not in ('tutor', 'principal', 'admin', 'faculty'):
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied('Unauthorized to delete academic risk alerts.')
+        log_audit_event(
+            'ACADEMIC_RISK_NOTE_DELETED',
+            user=user,
+            request=self.request,
+            details={
+                'risk_id': instance.id,
+                'student_id': str(instance.student.id) if instance.student else '',
+                'student_name': instance.student.get_full_name() if instance.student else '',
+                'lrn': instance.student.lrn if instance.student else '',
+                'risk_level': instance.risk_level,
+            }
+        )
         instance.delete()
 
 
@@ -1684,6 +1696,19 @@ class AttendanceDetailView(generics.RetrieveUpdateDestroyAPIView):
         if not user.is_superuser and user.role not in ('tutor', 'admin'):
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied('Only Tutors and Administrators can delete attendance records.')
+        log_audit_event(
+            'ATTENDANCE_RECORD_DELETED',
+            user=user,
+            request=self.request,
+            details={
+                'attendance_id': instance.id,
+                'student_id': str(instance.user_id) if instance.user_id else '',
+                'student_name': instance.user.get_full_name() if instance.user else '',
+                'lrn': instance.user.lrn if instance.user else '',
+                'date': str(instance.date),
+                'status': instance.status,
+            }
+        )
         instance.delete()
 
 
@@ -2032,5 +2057,15 @@ class AralLevelProgressionView(APIView):
             students = User.objects.filter(role='student', is_active=True)
 
         results = [evaluate_student_aral_progression(s) for s in students]
+        log_audit_event(
+            'ARAL_LEVEL_PROGRESSION_UPDATED',
+            user=user,
+            request=request,
+            details={
+                'target_name': f"{len(results)} student(s) evaluated",
+                'evaluated_count': len(results),
+                'student_id': str(student_id) if student_id else '',
+            }
+        )
         return Response({'results': results}, status=status.HTTP_200_OK)
 
