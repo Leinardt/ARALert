@@ -1000,7 +1000,11 @@ class AuditLogListView(APIView):
         page = max(1, int(request.query_params.get('page', 1)))
         page_size = 30
 
-        qs = AuditLog.objects.select_related('user').all().order_by('-timestamp')
+        qs = (
+            AuditLog.objects.select_related('user')
+            .exclude(action__in=['ATTENDANCE_STAFF_CLOCK_IN', 'ATTENDANCE_STAFF_CLOCK_OUT'])
+            .order_by('-timestamp')
+        )
         if action_filter:
             af_upper = action_filter.upper()
             if af_upper == 'LOGIN_SUCCESS':
@@ -1017,22 +1021,58 @@ class AuditLogListView(APIView):
                 qs = qs.filter(action__in=['STUDENT_EDIT_REQUEST_APPROVED', 'PROFILE_EDIT_REQUEST_APPROVED'])
             elif af_upper in ('STUDENT_EDIT_REQUEST_REJECTED', 'PROFILE_EDIT_REQUEST_REJECTED'):
                 qs = qs.filter(action__in=['STUDENT_EDIT_REQUEST_REJECTED', 'PROFILE_EDIT_REQUEST_REJECTED'])
+            elif af_upper in ('STUDENT_EDIT_REQUEST_CANCELLED', 'PROFILE_EDIT_REQUEST_CANCELLED'):
+                qs = qs.filter(action__in=['STUDENT_EDIT_REQUEST_CANCELLED', 'PROFILE_EDIT_REQUEST_CANCELLED'])
             elif af_upper in ('STUDENT_EDIT', 'PROFILE_EDIT'):
                 qs = qs.filter(action__icontains='EDIT_REQUEST')
             elif af_upper == 'ATTENDANCE_QR_SCANNED':
                 qs = qs.filter(action__in=['ATTENDANCE_QR_SCANNED', 'ATTENDANCE_STUDENT_SCANNED_BY_TUTOR'])
+            elif af_upper == 'ATTENDANCE_RECORD_DELETED':
+                qs = qs.filter(action__in=['ATTENDANCE_RECORD_DELETED', 'ATTENDANCE_RECORDS_DELETED'])
             elif af_upper == 'USER_UPDATED':
                 qs = qs.filter(action__in=['USER_UPDATED', 'PROFILE_UPDATED'])
             elif af_upper == 'LOGIN':
-                qs = qs.filter(action__icontains='LOGIN')
+                qs = qs.filter(
+                    Q(action__icontains='LOGIN')
+                    | Q(action__icontains='LOGOUT')
+                    | Q(action='PRIVACY_CONSENT_ACCEPTED')
+                )
             elif af_upper == 'ATTENDANCE':
                 qs = qs.filter(action__icontains='ATTENDANCE')
             elif af_upper == 'GRADE':
-                qs = qs.filter(action__icontains='GRADE')
+                qs = qs.filter(Q(action__icontains='GRADE') | Q(action='ARAL_LEVEL_PROGRESSION_UPDATED'))
+            elif af_upper == 'RISK':
+                qs = qs.filter(
+                    Q(action__icontains='RISK')
+                    | Q(action__icontains='INTERVENTION')
+                    | Q(action='PRINCIPAL_NOTE_ACKNOWLEDGED')
+                )
             elif af_upper == 'USER':
-                qs = qs.filter(action__icontains='USER')
+                qs = qs.filter(
+                    Q(action__icontains='USER')
+                    | Q(action__icontains='TUTOR_ASSIGNED')
+                    | Q(action__icontains='ALLOWED_EMAIL')
+                    | Q(action='PROFILE_UPDATED')
+                )
             elif af_upper == 'TRANSITION':
-                qs = qs.filter(Q(action__icontains='TRANSITION') | Q(action__icontains='MOSY') | Q(action__icontains='SUMMER'))
+                qs = qs.filter(
+                    Q(action__icontains='TRANSITION')
+                    | Q(action__icontains='MOSY')
+                    | Q(action__icontains='SUMMER')
+                    | Q(action='ARAL_LEVEL_PROGRESSION_UPDATED')
+                )
+            elif af_upper == 'TICKET':
+                qs = qs.filter(action__icontains='PROBLEM_TICKET')
+            elif af_upper == 'ANNOUNCEMENT':
+                qs = qs.filter(action__icontains='SYSTEM_ANNOUNCEMENT')
+            elif af_upper == 'CONFIG':
+                qs = qs.filter(
+                    action__in=[
+                        'PROGRAM_CONFIGURATION_UPDATED',
+                        'SCHOOL_YEAR_MANAGED',
+                        'ASSESSMENT_WINDOW_TOGGLED',
+                    ]
+                )
             else:
                 qs = qs.filter(Q(action__iexact=action_filter) | Q(action__icontains=action_filter))
         if date_filter:
@@ -1187,6 +1227,16 @@ class AuditLogListView(APIView):
                             raw_target_name = f"SY {sy_lbl} ({att_p}/{scr_p})".strip()
                         else:
                             raw_target_name = 'ARAL Program Config'
+                    elif log.details.get('ticket_id'):
+                        raw_target_name = f"Ticket {log.details.get('ticket_id')}"
+                    elif log.details.get('title'):
+                        raw_target_name = str(log.details.get('title'))
+                    elif log.action in ('ALLOWED_EMAIL_ADDED', 'ALLOWED_EMAIL_REMOVED') and log.details.get('email'):
+                        raw_target_name = str(log.details.get('email'))
+                    elif log.details.get('school_year'):
+                        raw_target_name = f"SY {log.details.get('school_year')}"
+                    elif log.details.get('batch_date'):
+                        raw_target_name = f"Digest {log.details.get('batch_date')}"
 
                 if raw_target_name:
                     clean_name = re.sub(r'\s*\[.*?\]$', '', str(raw_target_name)).strip()

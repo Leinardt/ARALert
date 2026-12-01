@@ -738,12 +738,16 @@ export const ExportAuditLogModal: React.FC<ExportAuditLogModalProps> = ({
                     className="w-full h-8 px-2 rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none focus:border-[var(--brand)] cursor-pointer"
                   >
                     <option value="">ALL EVENTS</option>
-                    <option value="LOGIN">Logins &amp; Authentication</option>
-                    <option value="GRADE">Academic Grades &amp; Scores</option>
-                    <option value="ATTENDANCE">Attendance &amp; DTR</option>
-                    <option value="USER">User &amp; Account Operations</option>
-                    <option value="STUDENT_EDIT">Student Record Corrections</option>
-                    <option value="TRANSITION">Evaluations &amp; Transitions</option>
+                    <option value="LOGIN">Authentication, Session &amp; Privacy</option>
+                    <option value="ATTENDANCE">Session Attendance</option>
+                    <option value="GRADE">Intervention Scores &amp; Milestones</option>
+                    <option value="RISK">Risk Alerts &amp; Advisory Notes</option>
+                    <option value="USER">User Accounts &amp; Assignments</option>
+                    <option value="PROFILE_EDIT">Profile Edit Requests</option>
+                    <option value="TRANSITION">Evaluations &amp; Term Transitions</option>
+                    <option value="TICKET">Support Tickets</option>
+                    <option value="ANNOUNCEMENT">System Announcements</option>
+                    <option value="CONFIG">Program &amp; System Settings</option>
                   </select>
                 </div>
               </div>
