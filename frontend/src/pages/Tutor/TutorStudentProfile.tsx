@@ -384,8 +384,10 @@ export const TutorStudentProfile: React.FC = () => {
   }, [calculatedAvgScore, hasScoreData]);
 
   const hasAttendanceData = useMemo(() => {
-    if (!profile) return false;
-    return (profile.attendance.present + profile.attendance.late + profile.attendance.absent) > 0;
+    if (!profile?.attendance) return false;
+    const total = Number(profile.attendance.total_days ?? 0);
+    const counted = Number(profile.attendance.present ?? 0) + Number(profile.attendance.late ?? 0) + Number(profile.attendance.absent ?? 0);
+    return total > 0 || counted > 0;
   }, [profile]);
 
   const attendanceMood = useMemo(() => {
