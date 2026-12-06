@@ -3503,12 +3503,12 @@ export const DashboardLayout: React.FC = () => {
                                                 {/* Safety Gate or Recovery Targets Remark */}
                                                 <div className="flex flex-col gap-1 pt-0.5">
                                                   {row.compositeScore >= RISK_THRESHOLDS.moderateMinComposite && row.attendanceRate <= RISK_THRESHOLDS.highAttendanceGate && (
-                                                    <span className="inline-flex items-center rounded bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-900 dark:text-amber-200 border border-amber-200 dark:bg-amber-950/40 dark:border-amber-900/50 leading-snug">
+                                                    <span className="inline-flex items-center rounded bg-rose-50 px-2 py-0.5 text-[10px] font-medium text-rose-800 dark:text-rose-200 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 leading-snug">
                                                       Despite current composite rating, student is marked high risk due to the attendance rate being {RISK_THRESHOLDS.highAttendanceGate}% or less.
                                                     </span>
                                                   )}
                                                   {row.neededPresentAttendance > 0 && (
-                                                    <span className="inline-flex items-center rounded bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-800 dark:text-amber-300 border border-amber-200 dark:bg-amber-950/40 dark:border-amber-900/50">
+                                                    <span className="inline-flex items-center rounded bg-rose-50 px-2 py-0.5 text-[10.5px] font-semibold text-rose-800 dark:text-rose-300 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50">
                                                       Need +{row.neededPresentAttendance} more Present records to improve risk level
                                                     </span>
                                                   )}
@@ -3642,12 +3642,12 @@ export const DashboardLayout: React.FC = () => {
                                                 {/* Recovery targets */}
                                                 <div className="flex flex-col gap-1.5 pt-0.5">
                                                   {row.compositeScore >= RISK_THRESHOLDS.moderateMinComposite && row.attendanceRate <= RISK_THRESHOLDS.highAttendanceGate && (
-                                                    <span className="inline-flex items-center rounded bg-amber-50 px-2.5 py-1 text-[10.5px] font-medium text-amber-900 dark:text-amber-200 border border-amber-200 dark:bg-amber-950/40 dark:border-amber-900/50 leading-snug">
+                                                    <span className="inline-flex items-center rounded bg-rose-50 px-2.5 py-1 text-[10.5px] font-medium text-rose-800 dark:text-rose-200 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 leading-snug">
                                                       Despite current composite rating, student is marked high risk due to the attendance rate being {RISK_THRESHOLDS.highAttendanceGate}% or less.
                                                     </span>
                                                   )}
                                                   {row.neededPresentAttendance > 0 && (
-                                                    <span className="inline-flex items-center rounded bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 dark:text-amber-300 border border-amber-200 dark:bg-amber-950/40 dark:border-amber-900/50">
+                                                    <span className="inline-flex items-center rounded bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-800 dark:text-rose-300 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50">
                                                       Need +{row.neededPresentAttendance} more Present records to improve risk level
                                                     </span>
                                                   )}

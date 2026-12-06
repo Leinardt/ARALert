@@ -340,6 +340,51 @@ const getSemesterFromRecord = (periodOrSubj?: string | null, dateStr?: string | 
   return '1st';
 };
 
+const getSemesterFromGrade = (grade: Grade): '1st' | '2nd' | 'summer' => {
+  const text = `${grade.subject || ''} ${grade.remarks || ''}`.toLowerCase();
+  if (text.includes('summer')) return 'summer';
+  if (text.includes('2nd') || text.includes('eosy') || text.includes('q3') || text.includes('q4')) return '2nd';
+  if (text.includes('1st') || text.includes('mosy') || text.includes('q1') || text.includes('q2')) return '1st';
+
+  const q = Number(grade.quarter) || 0;
+  if (q === 1) return '1st';
+  if (q === 2 || q === 4) return '2nd';
+  if (q === 3) return 'summer';
+
+  const gDate = grade.date_logged ? grade.date_logged.slice(0, 10) : '';
+  return getSemesterFromRecord(grade.subject, gDate);
+};
+
+const getExplicitAssignmentSemester = (period?: string | null): '1st' | '2nd' | 'summer' | null => {
+  const text = (period || '').toLowerCase();
+  if (!text || text.includes('full')) return null;
+  if (text.includes('summer')) return 'summer';
+  if (text.includes('2nd') || text.includes('eosy') || text.includes('q3') || text.includes('q4')) return '2nd';
+  if (text.includes('1st') || text.includes('mosy') || text.includes('q1') || text.includes('q2')) return '1st';
+  return null;
+};
+
+const matchesSelectedSchoolYear = (
+  dateStr: string | null | undefined,
+  recordSyId: unknown,
+  syObj: SchoolYear | null,
+  syStr: string
+): boolean => {
+  if (recordSyId !== null && recordSyId !== undefined && recordSyId !== '' && syObj?.id !== undefined) {
+    return Number(recordSyId) === Number(syObj.id);
+  }
+  if (!dateStr) return true;
+  const cleanDate = dateStr.slice(0, 10);
+  if (syObj?.start_date && syObj?.end_date) {
+    return cleanDate >= syObj.start_date.slice(0, 10) && cleanDate <= syObj.end_date.slice(0, 10);
+  }
+  const match = syStr.match(/^(\d{4})-(\d{4})$/);
+  if (!match) return true;
+  const startYear = Number(match[1]);
+  const endYear = Number(match[2]);
+  return cleanDate >= `${startYear}-06-01` && cleanDate <= `${endYear}-07-31`;
+};
+
 /* ─── Sortable Column Header Component ─────────────────────────────── */
 interface SortableHeaderProps {
   label: string;
@@ -588,52 +633,122 @@ export const TutorArchive: React.FC = () => {
     return 'SUMMER ASSESSMENT';
   }, [selectedSemester]);
 
+  const selectedSchoolYearObj = useMemo<SchoolYear | null>(() => {
+    if (!selectedSchoolYear) return null;
+    return (
+      schoolYears.find((y) => y.school_year === selectedSchoolYear) ||
+      (currentSchoolYear?.school_year === selectedSchoolYear ? currentSchoolYear : null)
+    );
+  }, [schoolYears, selectedSchoolYear, currentSchoolYear]);
+
+  const isSelectedYearActive = useMemo(() => {
+    return (
+      (selectedSchoolYear === currentSchoolYear?.school_year && Boolean(currentSchoolYear?.is_active)) ||
+      Boolean(selectedSchoolYearObj?.is_active)
+    );
+  }, [selectedSchoolYear, currentSchoolYear, selectedSchoolYearObj]);
+
+  // Concluded score rows for the selected school year and concluded semester (respects grade.quarter)
+  const concludedGrades = useMemo(() => {
+    return grades.filter((g) => {
+      const gDate = g.date_logged ? g.date_logged.slice(0, 10) : '';
+      if (!matchesSelectedSchoolYear(gDate, null, selectedSchoolYearObj, selectedSchoolYear)) return false;
+      return getSemesterFromGrade(g) === selectedSemester;
+    });
+  }, [grades, selectedSchoolYearObj, selectedSchoolYear, selectedSemester]);
+
+  // Concluded assignment history entries for the selected school year and concluded semester
+  const concludedPastRecords = useMemo(() => {
+    if (!cohortHistory?.past_records) return [];
+    return cohortHistory.past_records.filter((rec) => {
+      if (rec.school_year !== selectedSchoolYear) return false;
+      // On the active school year, ignore currently active assignments and mid-semester reassignments
+      // (AssignTutorRequestSerializer defaults period='MOSY', whereas real MOSY/EOSY conclusions set is_active=false and 'Concluded' notes)
+      if (isSelectedYearActive) {
+        if (rec.is_active) return false;
+        if (!(rec.notes || '').toLowerCase().includes('concluded')) return false;
+      }
+      const explicitSem = getExplicitAssignmentSemester(rec.period);
+      if (explicitSem) return explicitSem === selectedSemester;
+      return getSemesterFromRecord(rec.period, rec.start_date) === selectedSemester;
+    });
+  }, [cohortHistory, selectedSchoolYear, selectedSemester, isSelectedYearActive]);
+
+  // On the active school year, only treat a concluded semester as populated if real concluded records exist
+  const hasConcludedSemesterEvidence = useMemo(() => {
+    if (!isSelectedYearActive) return true;
+    return concludedGrades.length > 0 || concludedPastRecords.length > 0;
+  }, [isSelectedYearActive, concludedGrades.length, concludedPastRecords.length]);
+
+  // Earliest date logged for the currently active semester, used to prevent active-semester attendance leaking into archive
+  const activeSemesterCutoffDate = useMemo<string | null>(() => {
+    if (!isSelectedYearActive) return null;
+    const curSem = currentSchoolYear?.current_semester || '2nd';
+    let earliest: string | null = null;
+    for (const g of grades) {
+      const gDate = g.date_logged ? g.date_logged.slice(0, 10) : '';
+      if (!gDate || !matchesSelectedSchoolYear(gDate, null, selectedSchoolYearObj, selectedSchoolYear)) continue;
+      if (getSemesterFromGrade(g) === curSem) {
+        if (!earliest || gDate < earliest) earliest = gDate;
+      }
+    }
+    return earliest;
+  }, [isSelectedYearActive, currentSchoolYear, grades, selectedSchoolYearObj, selectedSchoolYear]);
+
+  // Concluded attendance rows strictly matched to the selected school year and verified concluded semester
+  const concludedAttendance = useMemo(() => {
+    if (!hasConcludedSemesterEvidence) return [];
+    return attendance.filter((a) => {
+      const aDate = a.date ? a.date.slice(0, 10) : '';
+      if (!matchesSelectedSchoolYear(aDate, (a as any).school_year, selectedSchoolYearObj, selectedSchoolYear)) {
+        return false;
+      }
+      if (activeSemesterCutoffDate && aDate && aDate >= activeSemesterCutoffDate) {
+        return false;
+      }
+      return getSemesterFromRecord(null, aDate) === selectedSemester;
+    });
+  }, [
+    hasConcludedSemesterEvidence,
+    attendance,
+    selectedSchoolYearObj,
+    selectedSchoolYear,
+    activeSemesterCutoffDate,
+    selectedSemester,
+  ]);
+
   // 4. Compute Handled Classes for the Selected School Year and Concluded Semester
   const handledClasses = useMemo(() => {
     const classes = new Set<string>();
 
     // From tutor assignment past records
-    if (cohortHistory?.past_records) {
-      for (const rec of cohortHistory.past_records) {
-        if (rec.school_year === selectedSchoolYear) {
-          const sem = getSemesterFromRecord(rec.period, rec.start_date);
-          if (sem === selectedSemester) {
-            const st = studentMap.get(rec.student_id);
-            if (st) {
-              classes.add(formatStudentClassSection(st));
-            }
-          }
-        }
+    for (const rec of concludedPastRecords) {
+      const st = studentMap.get(rec.student_id);
+      if (st) {
+        classes.add(formatStudentClassSection(st));
       }
     }
 
     // From grades logged for this tutor in the concluded semester
-    for (const g of grades) {
-      const gDate = g.date_logged ? g.date_logged.slice(0, 10) : '';
-      const sem = getSemesterFromRecord(g.subject, gDate);
-      if (sem === selectedSemester) {
-        const sid = typeof g.student === 'object' && g.student !== null ? (g.student as any).id : g.student;
-        const st = studentMap.get(String(sid));
-        if (st) {
-          classes.add(formatStudentClassSection(st));
-        }
+    for (const g of concludedGrades) {
+      const sid = typeof g.student === 'object' && g.student !== null ? (g.student as any).id : g.student;
+      const st = studentMap.get(String(sid));
+      if (st) {
+        classes.add(formatStudentClassSection(st));
       }
     }
 
     // From attendance logged for this tutor's students in the concluded semester
-    for (const a of attendance) {
-      const sem = getSemesterFromRecord(null, a.date);
-      if (sem === selectedSemester) {
-        const uid = typeof a.user === 'object' && a.user !== null ? (a.user as any).id : a.user;
-        const st = studentMap.get(String(uid));
-        if (st) {
-          classes.add(formatStudentClassSection(st));
-        }
+    for (const a of concludedAttendance) {
+      const uid = typeof a.user === 'object' && a.user !== null ? (a.user as any).id : a.user;
+      const st = studentMap.get(String(uid));
+      if (st) {
+        classes.add(formatStudentClassSection(st));
       }
     }
 
     return Array.from(classes).sort();
-  }, [cohortHistory, grades, attendance, studentMap, selectedSchoolYear, selectedSemester]);
+  }, [concludedPastRecords, concludedGrades, concludedAttendance, studentMap]);
 
   // Always default selected class to the first available handled class (no "all" option)
   useEffect(() => {
@@ -650,10 +765,8 @@ export const TutorArchive: React.FC = () => {
   const scoreRecords = useMemo(() => {
     const list: ConcludedScoreRecord[] = [];
 
-    for (const g of grades) {
+    for (const g of concludedGrades) {
       const gDate = g.date_logged ? g.date_logged.slice(0, 10) : '';
-      const sem = getSemesterFromRecord(g.subject, gDate);
-      if (sem !== selectedSemester) continue;
 
       const sid = typeof g.student === 'object' && g.student !== null ? (g.student as any).id : g.student;
       const st = studentMap.get(String(sid));
@@ -690,16 +803,13 @@ export const TutorArchive: React.FC = () => {
     }
 
     return list.sort((a, b) => (b.date > a.date ? 1 : b.date < a.date ? -1 : 0));
-  }, [grades, studentMap, selectedSemester]);
+  }, [concludedGrades, studentMap]);
 
   // 6. Build Concluded Attendance Records
   const attendanceRecords = useMemo(() => {
     const list: ConcludedAttendanceRecord[] = [];
 
-    for (const a of attendance) {
-      const sem = getSemesterFromRecord(null, a.date);
-      if (sem !== selectedSemester) continue;
-
+    for (const a of concludedAttendance) {
       const uid = typeof a.user === 'object' && a.user !== null ? (a.user as any).id : a.user;
       const st = studentMap.get(String(uid));
       const sName = st ? `${st.last_name ? st.last_name.toUpperCase() + ', ' : ''}${st.first_name || ''} ${st.middle_name ? st.middle_name.charAt(0) + '.' : ''}`.trim() : (a.user_name || 'Student');
@@ -721,7 +831,7 @@ export const TutorArchive: React.FC = () => {
     }
 
     return list.sort((a, b) => (b.date > a.date ? 1 : b.date < a.date ? -1 : 0));
-  }, [attendance, studentMap, selectedSemester]);
+  }, [concludedAttendance, studentMap]);
 
   // 7. Base Filtered Records (Strictly filtered by selected handled class, sub-filter, and search)
   const baseScores = useMemo(() => {
@@ -756,11 +866,6 @@ export const TutorArchive: React.FC = () => {
     if (baseAttendance.length === 0) return null;
     return baseAttendance[0].date || null;
   }, [baseAttendance]);
-
-  const selectedSchoolYearObj = useMemo(
-    () => schoolYears.find((sy) => sy.school_year === selectedSchoolYear) || currentSchoolYear,
-    [schoolYears, selectedSchoolYear, currentSchoolYear]
-  );
 
   const recordedArchiveDateKeys = useMemo(() => {
     const set = new Set<string>();

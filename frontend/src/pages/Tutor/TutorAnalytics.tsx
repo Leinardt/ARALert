@@ -2599,12 +2599,12 @@ export const TutorAnalytics: React.FC = () => {
                                   {row.riskTier === 'High' ? (
                                     <div className="flex flex-wrap items-center gap-1.5">
                                       {row.compositeScore >= RISK_THRESHOLDS.moderateMinComposite && row.attendanceRate <= RISK_THRESHOLDS.highAttendanceGate && (
-                                        <span className="inline-flex items-center rounded bg-amber-50 px-2 py-1 text-[10px] font-medium text-amber-900 border border-amber-200 dark:bg-amber-950/40 dark:border-amber-900/50 dark:text-amber-200 leading-snug">
+                                        <span className="inline-flex items-center rounded bg-rose-50 px-2 py-1 text-[10px] font-medium text-rose-800 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-200 leading-snug">
                                           Despite current composite rating, student is marked high risk due to the attendance rate being {RISK_THRESHOLDS.highAttendanceGate}% or less.
                                         </span>
                                       )}
                                       {row.neededPresentAttendance > 0 && (
-                                        <span className="inline-flex items-center rounded bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:border-amber-900/50 dark:text-amber-300 uppercase tracking-tight">
+                                        <span className="inline-flex items-center rounded bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-300 uppercase tracking-tight">
                                           Need +{row.neededPresentAttendance} more Present records to improve risk level
                                         </span>
                                       )}
@@ -2700,12 +2700,12 @@ export const TutorAnalytics: React.FC = () => {
                                 {row.riskTier === 'High' ? (
                                   <div className="flex flex-wrap items-center gap-1.5">
                                     {row.compositeScore >= RISK_THRESHOLDS.moderateMinComposite && row.attendanceRate <= RISK_THRESHOLDS.highAttendanceGate && (
-                                      <span className="inline-flex items-center rounded bg-amber-50 px-2.5 py-1 text-[10.5px] font-medium text-amber-900 border border-amber-200 dark:bg-amber-950/40 dark:border-amber-900/50 dark:text-amber-200 leading-snug">
+                                      <span className="inline-flex items-center rounded bg-rose-50 px-2.5 py-1 text-[10.5px] font-medium text-rose-800 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-200 leading-snug">
                                         Despite current composite rating, student is marked high risk due to the attendance rate being {RISK_THRESHOLDS.highAttendanceGate}% or less.
                                       </span>
                                     )}
                                     {row.neededPresentAttendance > 0 && (
-                                      <span className="inline-flex items-center rounded bg-amber-50 px-2 py-0.5 text-[10.5px] font-bold text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:border-amber-900/50 dark:text-amber-300 uppercase tracking-tight">
+                                      <span className="inline-flex items-center rounded bg-rose-50 px-2 py-0.5 text-[10.5px] font-bold text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-300 uppercase tracking-tight">
                                         Need +{row.neededPresentAttendance} more Present records to improve risk level
                                       </span>
                                     )}
@@ -3123,14 +3123,14 @@ export const TutorAnalytics: React.FC = () => {
               {/* Student Score Details Table */}
               <div className="w-full overflow-hidden rounded-md border border-gray-200 bg-white dark:border-[#1A1A1A] dark:bg-[#0A0A0A] shadow-sm">
                 <div className="overflow-hidden">
-                  <div className="flex flex-col gap-2.5 px-3.5 sm:px-5 py-3 sm:py-3.5 border-b border-gray-100 dark:border-[#1A1A1A]">
+                  <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2.5 px-3.5 sm:px-5 py-3 sm:py-3.5 border-b border-gray-100 dark:border-[#1A1A1A]">
                     <div className="flex items-center justify-between">
                       <div className="min-w-0">
                         <h3 className="text-xs sm:text-sm font-bold text-gray-900 dark:text-slate-100 uppercase tracking-tight">STUDENT SCORE DETAILS</h3>
                         <p className="mt-0.5 text-[10px] sm:text-xs text-gray-500 dark:text-slate-400"><span className="font-bold text-gray-800 dark:text-slate-200">{scoreDetails.length}</span> Students</p>
                       </div>
                     </div>
-                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-end gap-2 sm:gap-3 w-full">
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-end gap-2 sm:gap-3 w-full md:w-auto">
                       {/* Description Filter */}
                       <div className="flex bg-gray-100 dark:bg-[#111111] rounded-md p-0.5 gap-0.5 self-start sm:self-auto shrink-0 whitespace-nowrap overflow-x-auto no-scrollbar max-w-full">
                         {([
