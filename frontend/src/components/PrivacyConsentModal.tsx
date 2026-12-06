@@ -67,7 +67,7 @@ export const PrivacyConsentModal: React.FC<PrivacyConsentModalProps> = ({
               1. Purpose and Scope of Processing
             </h2>
             <p>
-              The system collects and processes personal , learning reidentity details, learner assessment results (MOSY, EOSY, Summer Assessment), learning recovery intervention milestones, and daily attendance records strictly for educational evaluation under Department of Education standards.
+              The system collects and processes personal, learning identity details, learner assessment results (MOSY, EOSY, Summer Assessment), learning recovery intervention milestones, and daily attendance records strictly for educational evaluation under Department of Education standards.
             </p>
           </div>
 

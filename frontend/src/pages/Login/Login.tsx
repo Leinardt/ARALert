@@ -15,7 +15,8 @@ const studentLoginSchema = z.object({
   lrn: z
     .string()
     .min(1, 'LRN is required.')
-    .regex(/^\d{12}$/, 'LRN must be exactly 12 digits.'),
+    .regex(/^\d+$/, 'Digits only (0-9) are allowed for LRN.')
+    .length(12, 'LRN must be exactly 12 digits.'),
 });
 type StudentLoginFields = z.infer<typeof studentLoginSchema>;
 
@@ -401,28 +402,21 @@ export const Login: React.FC = () => {
                       id="lrn"
                       type={showLrn ? 'text' : 'password'}
                       inputMode="numeric"
-                      pattern="[0-9]*"
                       autoComplete="off"
                       placeholder="Enter 12-digit LRN"
                       maxLength={12}
                       {...lrnField}
-                      onKeyDown={(e) => {
-                        if (
-                          e.key.length === 1 &&
-                          !e.ctrlKey &&
-                          !e.metaKey &&
-                          !e.altKey &&
-                          !/^\d$/.test(e.key)
-                        ) {
-                          e.preventDefault();
-                        }
-                      }}
                       onChange={(e) => {
-                        const digitsOnly = e.target.value.replace(/\D/g, '').slice(0, 12);
-                        if (e.target.value !== digitsOnly) {
-                          e.target.value = digitsOnly;
-                        }
                         lrnField.onChange(e);
+                        const val = e.target.value;
+                        if (/\D/.test(val)) {
+                          studentForm.setError('lrn', {
+                            type: 'manual',
+                            message: 'Digits only (0-9) are allowed for LRN.',
+                          });
+                        } else if (studentForm.formState.errors.lrn) {
+                          studentForm.clearErrors('lrn');
+                        }
                       }}
                       className={`w-full pl-3.5 pr-11 py-2.5 rounded-xl border bg-slate-50/50 dark:bg-neutral-900 text-slate-900 dark:text-white text-sm tracking-wide placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0052B7]/20 focus:border-[#0052B7] dark:focus:border-blue-500 transition-all duration-150 [&::-ms-reveal]:hidden [&::-ms-clear]:hidden ${studentForm.formState.errors.lrn
                         ? 'border-red-500 dark:border-red-500'
