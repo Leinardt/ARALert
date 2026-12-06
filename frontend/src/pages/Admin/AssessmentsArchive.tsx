@@ -72,6 +72,27 @@ const getArchivePhaseFromGrade = (grade: Grade): 'mosy' | 'eosy' | 'summer' => {
   return 'mosy';
 };
 
+const matchesArchiveSchoolYear = (
+  dateStr: string | null | undefined,
+  recordSyId: unknown,
+  syObj: SchoolYear | null,
+  syStr: string
+): boolean => {
+  if (recordSyId !== null && recordSyId !== undefined && recordSyId !== '' && syObj?.id !== undefined) {
+    return Number(recordSyId) === Number(syObj.id);
+  }
+  if (!dateStr) return true;
+  const cleanDate = dateStr.slice(0, 10);
+  if (syObj?.start_date && syObj?.end_date) {
+    return cleanDate >= syObj.start_date.slice(0, 10) && cleanDate <= syObj.end_date.slice(0, 10);
+  }
+  const match = syStr.match(/^(\d{4})-(\d{4})$/);
+  if (!match) return true;
+  const startYear = Number(match[1]);
+  const endYear = Number(match[2]);
+  return cleanDate >= `${startYear}-06-01` && cleanDate <= `${endYear}-07-31`;
+};
+
 interface StudentArchiveMetric {
   id: string;
   name: string;
@@ -773,6 +794,36 @@ export const AssessmentsArchive: React.FC = () => {
     if (concludedTabsForSelectedYear.length === 0 || !concludedTabsForSelectedYear.includes(activeTab)) {
       return [];
     }
+
+    const selectedSchoolYearObj =
+      archivedYears.find((y) => y.school_year === selectedSchoolYear) ||
+      (currentSchoolYear?.school_year === selectedSchoolYear ? currentSchoolYear : null);
+    const isSelectedYearActive =
+      (selectedSchoolYear === currentSchoolYear?.school_year && Boolean(currentSchoolYear?.is_active)) ||
+      Boolean(selectedSchoolYearObj?.is_active);
+
+    // Prevent active-semester attendance from leaking into a concluded semester on the active school year
+    const activePhase: ArchiveTab | null = isSelectedYearActive
+      ? currentSchoolYear?.current_semester === 'summer'
+        ? 'summer'
+        : currentSchoolYear?.current_semester === '1st'
+          ? 'mosy'
+          : 'eosy'
+      : null;
+
+    let activeSemesterCutoffDate: string | null = null;
+    if (activePhase) {
+      for (const g of grades) {
+        const gDate = g.date_logged ? g.date_logged.slice(0, 10) : '';
+        if (!gDate || !matchesArchiveSchoolYear(gDate, null, selectedSchoolYearObj, selectedSchoolYear)) continue;
+        if (getArchivePhaseFromGrade(g) === activePhase) {
+          if (!activeSemesterCutoffDate || gDate < activeSemesterCutoffDate) {
+            activeSemesterCutoffDate = gDate;
+          }
+        }
+      }
+    }
+
     return tutors.map((tutor) => {
       const tutorStudents = students.filter((s) => {
         if (String(s.assigned_tutor) === String(tutor.id)) return true;
@@ -792,19 +843,27 @@ export const AssessmentsArchive: React.FC = () => {
 
       const studentMetrics: StudentArchiveMetric[] = [];
       for (const st of tutorStudents) {
-        // Filter student grades strictly to the selected concluded semester
+        // Filter student grades strictly to the selected school year and concluded semester
         const sGrades = grades.filter((g) => {
           const sid = typeof g.student === 'object' && g.student !== null ? (g.student as any).id : g.student;
           if (String(sid) !== String(st.id)) return false;
+          if (!matchesArchiveSchoolYear(g.date_logged, null, selectedSchoolYearObj, selectedSchoolYear)) return false;
           return getArchivePhaseFromGrade(g) === activeTab;
         });
 
-        // Filter student attendance strictly to the selected concluded semester
+        // Filter student attendance strictly to the selected school year and concluded semester
         const sAtt = attendance.filter((a) => {
           const uid = typeof a.user === 'object' && a.user !== null ? (a.user as any).id : a.user;
           if (String(uid) !== String(st.id)) return false;
 
-          const dateStr = a.date || '';
+          const dateStr = a.date ? a.date.slice(0, 10) : '';
+          if (!matchesArchiveSchoolYear(dateStr, (a as any).school_year, selectedSchoolYearObj, selectedSchoolYear)) {
+            return false;
+          }
+          if (activeSemesterCutoffDate && dateStr && dateStr >= activeSemesterCutoffDate) {
+            return false;
+          }
+
           const month = parseInt(dateStr.slice(5, 7), 10);
 
           if (activeTab === 'mosy') {
@@ -951,7 +1010,17 @@ export const AssessmentsArchive: React.FC = () => {
         tutorUser: tutor,
       };
     }).filter((r) => r.totalStudents > 0);
-  }, [tutors, students, grades, attendance, activeTab]);
+  }, [
+    tutors,
+    students,
+    grades,
+    attendance,
+    activeTab,
+    concludedTabsForSelectedYear,
+    archivedYears,
+    selectedSchoolYear,
+    currentSchoolYear,
+  ]);
 
   // 6. Filter and Sort Rows
   const sortedAndFilteredRows = useMemo(() => {

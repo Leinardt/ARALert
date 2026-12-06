@@ -3123,14 +3123,14 @@ export const TutorAnalytics: React.FC = () => {
               {/* Student Score Details Table */}
               <div className="w-full overflow-hidden rounded-md border border-gray-200 bg-white dark:border-[#1A1A1A] dark:bg-[#0A0A0A] shadow-sm">
                 <div className="overflow-hidden">
-                  <div className="flex flex-col gap-2.5 px-3.5 sm:px-5 py-3 sm:py-3.5 border-b border-gray-100 dark:border-[#1A1A1A]">
+                  <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2.5 px-3.5 sm:px-5 py-3 sm:py-3.5 border-b border-gray-100 dark:border-[#1A1A1A]">
                     <div className="flex items-center justify-between">
                       <div className="min-w-0">
                         <h3 className="text-xs sm:text-sm font-bold text-gray-900 dark:text-slate-100 uppercase tracking-tight">STUDENT SCORE DETAILS</h3>
                         <p className="mt-0.5 text-[10px] sm:text-xs text-gray-500 dark:text-slate-400"><span className="font-bold text-gray-800 dark:text-slate-200">{scoreDetails.length}</span> Students</p>
                       </div>
                     </div>
-                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-end gap-2 sm:gap-3 w-full">
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-end gap-2 sm:gap-3 w-full md:w-auto">
                       {/* Description Filter */}
                       <div className="flex bg-gray-100 dark:bg-[#111111] rounded-md p-0.5 gap-0.5 self-start sm:self-auto shrink-0 whitespace-nowrap overflow-x-auto no-scrollbar max-w-full">
                         {([
