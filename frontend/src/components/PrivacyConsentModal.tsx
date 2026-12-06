@@ -59,7 +59,7 @@ export const PrivacyConsentModal: React.FC<PrivacyConsentModalProps> = ({
         {/* Formal Plain Text Body */}
         <div className="overflow-y-auto space-y-3 sm:space-y-4 text-xs sm:text-[13px] leading-relaxed sm:leading-6 text-slate-700 dark:text-slate-300 pr-1.5 sm:pr-2">
           <p>
-            The <strong>ARALert Academic Early Warning and Intervention Platform</strong> is an official institutional system of Palanas National Agriculture High School. Pursuant to the <strong>Data Privacy Act of 2012 (Republic Act No. 10173)</strong> and the <strong>Academic Recovery and Accessible Learning (ARAL) Program Act (Republic Act No. 12028)</strong>, this notice governs the handling of educational and personnel records.
+            <strong>ARALert </strong> is an official institutional system of Palanas National Agriculture High School. Pursuant to the <strong>Data Privacy Act of 2012 (Republic Act No. 10173)</strong> and the <strong>Academic Recovery and Accessible Learning (ARAL) Program Act (Republic Act No. 12028)</strong>, this notice governs the handling of educational and personnel records.
           </p>
 
           <div className="space-y-1">
@@ -67,7 +67,7 @@ export const PrivacyConsentModal: React.FC<PrivacyConsentModalProps> = ({
               1. Purpose and Scope of Processing
             </h2>
             <p>
-              The system collects and processes personal identity details, learner assessment results (BOSY, MOSY, EOSY), learning recovery intervention milestones, and daily attendance records strictly for educational evaluation, learning recovery tracking, and verified attendance accountability under Department of Education standards.
+              The system collects and processes personal , learning reidentity details, learner assessment results (MOSY, EOSY, Summer Assessment), learning recovery intervention milestones, and daily attendance records strictly for educational evaluation under Department of Education standards.
             </p>
           </div>
 
@@ -76,7 +76,7 @@ export const PrivacyConsentModal: React.FC<PrivacyConsentModalProps> = ({
               2. Confidentiality and Security Standards
             </h2>
             <p>
-              All stored records are treated with institutional confidentiality. Data is protected through role-based access controls and encrypted authentication. Information recorded on this platform is never sold, shared, or disclosed for commercial or non-educational purposes.
+              All stored records are treated with institutional confidentiality. Data is protected through role-based access controls and encrypted authentication. Any information recorded is never sold, shared, or disclosed for commercial or non-educational purposes.
             </p>
           </div>
 
@@ -137,11 +137,10 @@ export const PrivacyConsentModal: React.FC<PrivacyConsentModalProps> = ({
               type="button"
               onClick={onAccept}
               disabled={!hasAgreed || loading}
-              className={`w-full sm:w-auto px-6 py-2 sm:py-2.5 rounded-md text-xs font-semibold transition cursor-pointer ${
-                hasAgreed && !loading
-                  ? 'bg-[#0052B7] hover:bg-[#004294] text-white shadow-xs'
-                  : 'bg-slate-200 dark:bg-neutral-800 text-slate-400 dark:text-neutral-500 cursor-not-allowed'
-              }`}
+              className={`w-full sm:w-auto px-6 py-2 sm:py-2.5 rounded-md text-xs font-semibold transition cursor-pointer ${hasAgreed && !loading
+                ? 'bg-[#0052B7] hover:bg-[#004294] text-white shadow-xs'
+                : 'bg-slate-200 dark:bg-neutral-800 text-slate-400 dark:text-neutral-500 cursor-not-allowed'
+                }`}
             >
               {loading ? 'Recording Consent...' : 'Accept and Proceed'}
             </button>
