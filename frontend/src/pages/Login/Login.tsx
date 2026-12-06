@@ -7,7 +7,7 @@ import { useAuth } from '../../hooks/useAuth';
 import api from '../../api/axios';
 import type { User } from '../../types';
 import { PrivacyConsentModal } from '../../components/PrivacyConsentModal';
-import { AlertCircle, ArrowLeft, ChevronRight } from 'lucide-react';
+import { AlertCircle, ArrowLeft, ChevronRight, Eye, EyeOff } from 'lucide-react';
 import aralertLogo from '../../assets/ARALert_Logo_LIGHT.png';
 
 // ── Student Login Schema (LRN only) ───────────────────────────────
@@ -69,6 +69,7 @@ export const Login: React.FC = () => {
   const [serverError, setServerError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [showLrn, setShowLrn] = useState(false);
   const googleBtnRef = useRef<HTMLDivElement>(null);
 
   // Privacy Consent Modal state (intermediate gate)
@@ -326,6 +327,7 @@ export const Login: React.FC = () => {
                   type="button"
                   onClick={() => {
                     setLoginType('student');
+                    setShowLrn(false);
                     setServerError(null);
                   }}
                   className="group flex items-center justify-between p-4 sm:p-5 rounded-xl text-left w-full cursor-pointer select-none transition-all duration-200 bg-transparent hover:bg-[#0052B7]/[0.03] dark:hover:bg-blue-400/[0.05] border border-slate-200/90 hover:border-[#0052B7] dark:border-neutral-800 dark:hover:border-blue-400 hover:shadow-[0_8px_24px_-6px_rgba(0,82,183,0.12)] hover:-translate-y-0.5"
@@ -394,37 +396,49 @@ export const Login: React.FC = () => {
                   >
                     Learner Reference Number (LRN)
                   </label>
-                  <input
-                    id="lrn"
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    placeholder="Enter 12-digit LRN"
-                    maxLength={12}
-                    {...lrnField}
-                    onKeyDown={(e) => {
-                      if (
-                        e.key.length === 1 &&
-                        !e.ctrlKey &&
-                        !e.metaKey &&
-                        !e.altKey &&
-                        !/^\d$/.test(e.key)
-                      ) {
-                        e.preventDefault();
-                      }
-                    }}
-                    onChange={(e) => {
-                      const digitsOnly = e.target.value.replace(/\D/g, '').slice(0, 12);
-                      if (e.target.value !== digitsOnly) {
-                        e.target.value = digitsOnly;
-                      }
-                      lrnField.onChange(e);
-                    }}
-                    className={`w-full px-3.5 py-2.5 rounded-xl border bg-slate-50/50 dark:bg-neutral-900 text-slate-900 dark:text-white text-sm tracking-wide placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0052B7]/20 focus:border-[#0052B7] dark:focus:border-blue-500 transition-all duration-150 ${studentForm.formState.errors.lrn
-                      ? 'border-red-500 dark:border-red-500'
-                      : 'border-slate-200 dark:border-neutral-800'
-                      }`}
-                  />
+                  <div className="relative">
+                    <input
+                      id="lrn"
+                      type={showLrn ? 'text' : 'password'}
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      autoComplete="off"
+                      placeholder="Enter 12-digit LRN"
+                      maxLength={12}
+                      {...lrnField}
+                      onKeyDown={(e) => {
+                        if (
+                          e.key.length === 1 &&
+                          !e.ctrlKey &&
+                          !e.metaKey &&
+                          !e.altKey &&
+                          !/^\d$/.test(e.key)
+                        ) {
+                          e.preventDefault();
+                        }
+                      }}
+                      onChange={(e) => {
+                        const digitsOnly = e.target.value.replace(/\D/g, '').slice(0, 12);
+                        if (e.target.value !== digitsOnly) {
+                          e.target.value = digitsOnly;
+                        }
+                        lrnField.onChange(e);
+                      }}
+                      className={`w-full pl-3.5 pr-11 py-2.5 rounded-xl border bg-slate-50/50 dark:bg-neutral-900 text-slate-900 dark:text-white text-sm tracking-wide placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0052B7]/20 focus:border-[#0052B7] dark:focus:border-blue-500 transition-all duration-150 [&::-ms-reveal]:hidden [&::-ms-clear]:hidden ${studentForm.formState.errors.lrn
+                        ? 'border-red-500 dark:border-red-500'
+                        : 'border-slate-200 dark:border-neutral-800'
+                        }`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowLrn((prev) => !prev)}
+                      aria-label={showLrn ? 'Hide LRN' : 'Show LRN'}
+                      title={showLrn ? 'Hide LRN' : 'Show LRN'}
+                      className="absolute inset-y-0 right-0 flex items-center justify-center px-3 text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300 cursor-pointer transition-colors"
+                    >
+                      {showLrn ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
                   {studentForm.formState.errors.lrn && (
                     <p className="mt-1 text-xs text-red-500">
                       {studentForm.formState.errors.lrn.message}
