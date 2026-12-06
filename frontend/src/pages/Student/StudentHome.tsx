@@ -921,12 +921,12 @@ export const StudentHome: React.FC = () => {
             {studentRiskTier === 'High' ? (
               <>
                 {studentStat && studentStat.compositeScore >= RISK_THRESHOLDS.moderateMinComposite && studentStat.attendanceRate <= RISK_THRESHOLDS.highAttendanceGate && (
-                  <span className="inline-flex items-center rounded bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-900 border border-amber-200 dark:bg-amber-950/40 dark:border-amber-900/50 dark:text-amber-200 leading-snug">
+                  <span className="inline-flex items-center rounded bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-800 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-200 leading-snug">
                     Despite current composite rating, student is marked high risk due to the attendance rate being {RISK_THRESHOLDS.highAttendanceGate}% or less.
                   </span>
                 )}
                 {(studentStat?.neededPresentAttendance ?? 0) > 0 && (
-                  <span className="inline-flex items-center rounded bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:border-amber-900/50 dark:text-amber-300">
+                  <span className="inline-flex items-center rounded bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-300">
                     Need +{studentStat?.neededPresentAttendance} more Present records to improve risk level
                   </span>
                 )}
