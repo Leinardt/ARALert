@@ -1,8 +1,9 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { academicService } from '../../services/academicService';
-import { computeStudentRiskRows, type StudentRiskRow } from '../../utils/analyticsHelpers';
-import { isNotTakenGrade, RISK_THRESHOLDS, getCompositeFormulaDescription, getRiskRangeDescriptions } from '../../config/academicConfig';
+import { computeStudentRiskRows, getRiskFactorText, type StudentRiskRow } from '../../utils/analyticsHelpers';
+import { isNotTakenGrade, getCompositeFormulaDescription, getRiskRangeDescriptions } from '../../config/academicConfig';
 import {
   AlertCircle,
   ChevronLeft,
@@ -34,12 +35,14 @@ interface PerformanceRow {
   scoreAvg: number;
   compositeScore: number;
   riskTier: string;
+  totalDays: number;
+  scoreCount: number;
   neededPresentAttendance: number;
   neededPassedScores: number;
 }
 
-/** Show up to 2 decimal places but trim trailing zeros (100.00 → 100, 99.5 → 99.5) */
-const smartPct = (n: number): string => parseFloat(n.toFixed(2)).toString();
+/** Always format table percentages with 2 fixed decimal places so decimals align vertically */
+const smartPct = (n: number): string => (Number.isFinite(n) ? n.toFixed(2) : '0.00');
 
 const getTierCls = (tier: string) => {
   switch (tier) {
@@ -850,12 +853,28 @@ const RiskTrendChart: React.FC<{
 
 export const StudentAnalytics: React.FC = () => {
   const { user } = useAuth();
+  const location = useLocation();
+  const performanceDetailsRef = useRef<HTMLDivElement>(null);
+  const hasScrolledToHashRef = useRef(false);
   const [trendFilter, setTrendFilter] = useState<TrendFilter>('week');
   const [trendPage, setTrendPage] = useState<number>(0);
   const [grades, setGrades] = useState<Grade[]>([]);
   const [attendanceLogs, setAttendanceLogs] = useState<Attendance[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (location.hash !== '#student-performance-details') {
+      hasScrolledToHashRef.current = false;
+      return;
+    }
+    if (!isLoading && !hasScrolledToHashRef.current && performanceDetailsRef.current) {
+      hasScrolledToHashRef.current = true;
+      requestAnimationFrame(() => {
+        performanceDetailsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+  }, [location.hash, isLoading]);
 
   // Fetch Student Records
   const fetchStudentData = async () => {
@@ -917,6 +936,8 @@ export const StudentAnalytics: React.FC = () => {
         scoreAvg: riskRow.scoreAvg,
         compositeScore: riskRow.compositeScore,
         riskTier: riskRow.riskTier,
+        totalDays: riskRow.totalDays,
+        scoreCount: riskRow.scoreCount,
         neededPresentAttendance: riskRow.neededPresentAttendance,
         neededPassedScores: riskRow.neededPassedScores,
       },
@@ -1021,7 +1042,7 @@ export const StudentAnalytics: React.FC = () => {
           <div className="min-w-0">
             {studentRiskTier === 'High' && (
               <p className="text-[10px] font-bold uppercase tracking-wider text-gray-900 dark:text-white truncate">
-                {studentFirstName}'S RISK LEVEL
+                {studentFirstName}'S CURRENT RISK LEVEL
               </p>
             )}
             <p
@@ -1053,7 +1074,7 @@ export const StudentAnalytics: React.FC = () => {
           <div className="min-w-0">
             {(studentRiskTier === 'Moderate' || studentRiskTier === 'Medium') && (
               <p className="text-[10px] font-bold uppercase tracking-wider text-gray-900 dark:text-white truncate">
-                {studentFirstName}'S RISK LEVEL
+                {studentFirstName}'S CURRENT RISK LEVEL
               </p>
             )}
             <p
@@ -1085,7 +1106,7 @@ export const StudentAnalytics: React.FC = () => {
           <div className="min-w-0">
             {studentRiskTier === 'Low' && (
               <p className="text-[10px] font-bold uppercase tracking-wider text-gray-900 dark:text-white truncate">
-                {studentFirstName}'S RISK LEVEL
+                {studentFirstName}'S CURRENT RISK LEVEL
               </p>
             )}
             <p
@@ -1205,7 +1226,7 @@ export const StudentAnalytics: React.FC = () => {
       </section>
 
       {/* ── Student Performance Details Table ── */}
-      <div className="space-y-2">
+      <div id="student-performance-details" ref={performanceDetailsRef} className="space-y-2 scroll-mt-4">
         <div className="flex items-center gap-2 px-1 text-xs text-gray-500" style={{ fontFamily: 'var(--font-body)' }}>
           <RiskCalculationInfo />
         </div>
@@ -1223,14 +1244,15 @@ export const StudentAnalytics: React.FC = () => {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="min-w-[900px] divide-y divide-gray-100 dark:divide-[#1A1A1A] text-sm font-normal w-full" style={{ fontFamily: "'Poppins', -apple-system, BlinkMacSystemFont, sans-serif" }}>
+              <table className="min-w-[1020px] divide-y divide-gray-100 dark:divide-[#1A1A1A] text-sm font-normal w-full" style={{ fontFamily: "'Poppins', -apple-system, BlinkMacSystemFont, sans-serif" }}>
                 <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] shadow-xs">
                   <tr className="divide-x divide-gray-100 dark:divide-[#1A1A1A] bg-gray-50 dark:bg-[#111111]">
                     <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-500">STUDENT</th>
-                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-500">AVERAGE ATTENDANCE RATE</th>
-                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-500">AVERAGE SCORE RATE</th>
-                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-500">COMPOSITE RATING</th>
+                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-right text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-500">AVERAGE ATTENDANCE RATE</th>
+                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-right text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-500">AVERAGE SCORE RATE</th>
+                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-right text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-500">COMPOSITE RATING</th>
                     <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-500">RISK LEVEL</th>
+                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-500 min-w-[190px]">RISK FACTOR</th>
                     <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-500">RISK LEVEL REMARKS</th>
                   </tr>
                 </thead>
@@ -1243,18 +1265,18 @@ export const StudentAnalytics: React.FC = () => {
                           <div className="text-[11px] text-gray-400 dark:text-slate-500 font-mono">LRN: {row.student.lrn || 'N/A'}</div>
                         </div>
                       </td>
-                      <td className="px-4 py-3 align-middle">
-                        <span className={`text-xs font-medium ${getAttendanceRateCls(row.attendanceRate)}`}>
+                      <td className="px-4 py-3 align-middle text-right tabular-nums whitespace-nowrap">
+                        <span className={`text-xs font-medium tabular-nums ${getAttendanceRateCls(row.attendanceRate)}`}>
                           {smartPct(row.attendanceRate)}%
                         </span>
                       </td>
-                      <td className="px-4 py-3 align-middle">
-                        <span className={`text-xs font-medium ${getScoreAvgCls(row.scoreAvg)}`}>
+                      <td className="px-4 py-3 align-middle text-right tabular-nums whitespace-nowrap">
+                        <span className={`text-xs font-medium tabular-nums ${getScoreAvgCls(row.scoreAvg)}`}>
                           {smartPct(row.scoreAvg)}%
                         </span>
                       </td>
-                      <td className="px-4 py-3 align-middle">
-                        <span className={`text-xs font-medium ${getCompositeScoreCls(row.riskTier)}`}>
+                      <td className="px-4 py-3 align-middle text-right tabular-nums whitespace-nowrap">
+                        <span className={`text-xs font-medium tabular-nums ${getCompositeScoreCls(row.riskTier)}`}>
                           {smartPct(row.compositeScore)}%
                         </span>
                       </td>
@@ -1264,13 +1286,21 @@ export const StudentAnalytics: React.FC = () => {
                         </span>
                       </td>
                       <td className="px-4 py-3 align-middle">
+                        <span
+                          className={`inline-flex items-center rounded px-2.5 py-1 text-[10.5px] font-medium leading-snug border ${
+                            row.riskTier === 'High'
+                              ? 'bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-200'
+                              : row.riskTier === 'Moderate' || row.riskTier === 'Medium'
+                                ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/30 dark:border-amber-900/40 dark:text-amber-200'
+                                : 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/30 dark:border-emerald-900/40 dark:text-emerald-200'
+                          }`}
+                        >
+                          {getRiskFactorText(row)}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 align-middle">
                         {row.riskTier === 'High' ? (
                           <div className="flex flex-wrap items-center gap-1.5">
-                            {row.compositeScore >= RISK_THRESHOLDS.moderateMinComposite && row.attendanceRate <= RISK_THRESHOLDS.highAttendanceGate && (
-                              <span className="inline-flex items-center rounded bg-rose-50 px-2.5 py-1 text-[10.5px] font-medium text-rose-800 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-200 leading-snug">
-                                Despite current composite rating, student is marked high risk due to the attendance rate being {RISK_THRESHOLDS.highAttendanceGate}% or less.
-                              </span>
-                            )}
                             {row.neededPresentAttendance > 0 && (
                               <span className="inline-flex items-center rounded bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-300">
                                 Need +{row.neededPresentAttendance} more Present records to improve risk level

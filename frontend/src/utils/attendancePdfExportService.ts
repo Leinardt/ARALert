@@ -222,11 +222,11 @@ export const exportAttendanceToPdf = async (
   const headerFontSize = isMonthly ? (isDense ? 6.75 : 7.5) : (isDense ? 7.5 : isCompact ? 8 : 8.5);
   const studentFontSize =
     rowHeight >= 18 ? 9.5 :
-    rowHeight >= 16 ? 9.0 :
-    rowHeight >= 14.5 ? 8.5 :
-    rowHeight >= 13 ? 8.0 :
-    rowHeight >= 11.5 ? 7.5 :
-    rowHeight >= 10 ? 7.0 : 6.5;
+      rowHeight >= 16 ? 9.0 :
+        rowHeight >= 14.5 ? 8.5 :
+          rowHeight >= 13 ? 8.0 :
+            rowHeight >= 11.5 ? 7.5 :
+              rowHeight >= 10 ? 7.0 : 6.5;
   const markFontSize = Math.min(10, studentFontSize + 0.5);
   const headerBaselineOffset = headerFontSize * 0.32;
   const rowBaselineOffset = studentFontSize * 0.32;
@@ -415,11 +415,15 @@ export const exportAttendanceToPdf = async (
       pdf.rect(dayX, rowY, dayColW, rowHeight, 'S');
       const status = student.statusByDate?.[day.dateKey];
 
-      if (status === 'P' || status === 'present') {
-        pdf.setFont('times', 'bold');
-        pdf.setFontSize(markFontSize);
+      if (status === 'P' || status === 'present' || status === 'A' || status === 'absent') {
+        const isPresent = status === 'P' || status === 'present';
+        const markText = isPresent ? '/' : 'x';
+        const cellMarkSize = isPresent ? markFontSize + 1.5 : Math.max(6.5, markFontSize - 0.8);
+        const baselineFactor = isPresent ? 0.32 : 0.25;
+        pdf.setFont('times', isPresent ? 'bold' : 'normal');
+        pdf.setFontSize(cellMarkSize);
         pdf.setTextColor(15, 23, 42); // #0F172A Slate 900
-        pdf.text('/', dayX + dayColW / 2, rowY + rowHeight / 2 + markFontSize * 0.32, { align: 'center' });
+        pdf.text(markText, dayX + dayColW / 2, rowY + rowHeight / 2 + cellMarkSize * baselineFactor, { align: 'center' });
       }
       dayX += dayColW;
     });

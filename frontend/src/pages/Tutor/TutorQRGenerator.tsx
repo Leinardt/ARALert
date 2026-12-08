@@ -1512,7 +1512,11 @@ export const TutorQRGenerator: React.FC<TutorQRGeneratorProps> = ({ pageMode }) 
       }
     } catch (err: any) {
       console.error('Scan error:', err);
-      const rawError = err.response?.data?.error || '';
+      const statusCode: number | undefined = err?.response?.status;
+      const rawError: string =
+        err?.response?.data?.error ||
+        err?.response?.data?.detail ||
+        '';
       const isAlreadyMarked = /already marked/i.test(rawError);
 
       if (isAlreadyMarked && matchedStudent) {
@@ -1525,10 +1529,24 @@ export const TutorQRGenerator: React.FC<TutorQRGeneratorProps> = ({ pageMode }) 
         }
       }
 
-      let message = rawError.replace(/for today\./i, 'for this session.');
+      let message = rawError;
 
       if (!message) {
-        message = err.message || `Failed to record attendance for ${selectedCohort}. Please verify student QR pass.`;
+        if (!err?.response) {
+          message = 'Unable to reach the server. Please check your internet connection and try again.';
+        } else if (statusCode === 429) {
+          message = 'Too many scan attempts. Please wait a few seconds and try again.';
+        } else if (statusCode === 505) {
+          message = 'Your Wi-Fi or network proxy rejected this scan request. Please switch networks or use Manual Attendance Session.';
+        } else if (statusCode && statusCode >= 500) {
+          message = 'The server could not save this attendance scan right now. Please try again in a moment or use Manual Attendance Session.';
+        } else if (statusCode === 401 || statusCode === 403) {
+          message = 'Your session expired or you do not have permission to scan for this class. Please sign in again.';
+        } else if (statusCode === 404) {
+          message = 'QR session or student record was not found. Please start a new session and try again.';
+        } else {
+          message = `Failed to record attendance for ${selectedCohort}. Please verify the student QR pass and try again.`;
+        }
       } else if (/Verify student QR pass/i.test(message)) {
         message = `Student does not belong to the selected class (${selectedCohort}) or this tutor.`;
       }
@@ -2526,7 +2544,7 @@ export const TutorQRGenerator: React.FC<TutorQRGeneratorProps> = ({ pageMode }) 
                   {/* Duration */}
                   <div>
                     <label className="block text-[10.5px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1.5 sm:mb-2.5">
-                      Session Duration
+                      Attendance Duration
                     </label>
                     <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
                       {[5, 10, 15, 30].map((mins) => (
@@ -2762,7 +2780,7 @@ export const TutorQRGenerator: React.FC<TutorQRGeneratorProps> = ({ pageMode }) 
                       Ready to Scan Student Attendance
                     </h3>
                     <p className="text-[11px] sm:text-xs text-gray-500 dark:text-slate-400 max-w-xs mt-0.5 sm:mt-1">
-                      Select a session duration and start the session to activate the camera scanner.
+                      Select an attendance duration and start the session to activate the camera scanner.
                     </p>
                   </div>
                 )}

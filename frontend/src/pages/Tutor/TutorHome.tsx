@@ -13,9 +13,8 @@ import {
   X,
   BarChart2,
 } from 'lucide-react';
-import { computeStudentRiskRows, type StudentRiskRow, getRiskAvatarClass } from '../../utils/analyticsHelpers';
-import { isNotTakenGrade } from '../../config/academicConfig';
-import { getRecentSchoolWeekdays, formatChartPeriodRange } from '../../utils/studentFormatters';
+import { buildCompositeTrendPoints, computeStudentRiskRows, type CompositeTrendPoint, type StudentRiskRow, getRiskAvatarClass } from '../../utils/analyticsHelpers';
+import { formatChartPeriodRange } from '../../utils/studentFormatters';
 import {
   getCurrentSemesterMilestone,
   getActiveSystemMilestone,
@@ -27,15 +26,7 @@ import { SlidingPeriodToggle } from '../../components/SlidingTabs';
 import { AnimatedCounter } from '../../components/AnimatedCounter';
 import { useTutorCohortFilter, isStudentInCohort, getTutorClassViewLabel, getCachedTutorStudents } from '../../utils/tutorCohortHelpers';
 
-interface TutorChartPoint {
-  label: string;
-  fullDateLabel?: string;
-  dateRange: string;
-  value: number;
-  actualCount: number;
-  attendanceCount?: number;
-  assessmentLabels: string[];
-}
+type TutorChartPoint = CompositeTrendPoint;
 
 const formatShortDateRange = (label: string): string => {
   const match = label.match(/^([A-Za-z]+)\s+(\d+)\s*[–—\-]\s*([A-Za-z]+)\s+(\d+)$/);
@@ -99,16 +90,20 @@ const InteractiveTutorChart: React.FC<{ data: TutorChartPoint[]; trendFilter: Tr
 
   const points = data.map((d, idx) => {
     const x = paddingLeft + (idx * chartW) / (data.length - 1 || 1);
-    const y = paddingTop + chartH - (d.value / 100) * chartH;
+    const y = d.value !== null ? paddingTop + chartH - (d.value / 100) * chartH : null;
     return { x, y, ...d };
   });
 
+  const validPoints = points.filter(
+    (p): p is typeof p & { value: number; y: number } => p.value !== null && p.y !== null
+  );
+
   let pathD = '';
-  if (points.length > 0) {
-    pathD = `M ${points[0].x} ${points[0].y}`;
-    for (let i = 1; i < points.length; i++) {
-      const p0 = points[i - 1];
-      const p1 = points[i];
+  if (validPoints.length > 0) {
+    pathD = `M ${validPoints[0].x} ${validPoints[0].y}`;
+    for (let i = 1; i < validPoints.length; i++) {
+      const p0 = validPoints[i - 1];
+      const p1 = validPoints[i];
       const cp1x = p0.x + (p1.x - p0.x) / 3;
       const cp1y = p0.y;
       const cp2x = p1.x - (p1.x - p0.x) / 3;
@@ -117,8 +112,8 @@ const InteractiveTutorChart: React.FC<{ data: TutorChartPoint[]; trendFilter: Tr
     }
   }
 
-  const areaD = points.length > 0
-    ? `${pathD} L ${points[points.length - 1].x} ${paddingTop + chartH} L ${points[0].x} ${paddingTop + chartH} Z`
+  const areaD = validPoints.length > 1
+    ? `${pathD} L ${validPoints[validPoints.length - 1].x} ${paddingTop + chartH} L ${validPoints[0].x} ${paddingTop + chartH} Z`
     : '';
 
   const getMobileLabelLines = (label: string): [string, string?] => {
@@ -144,7 +139,7 @@ const InteractiveTutorChart: React.FC<{ data: TutorChartPoint[]; trendFilter: Tr
   };
 
   const chartAnimationKey = useMemo(() => {
-    return `${trendFilter}-${points.map((p) => `${p.x.toFixed(0)},${p.y.toFixed(0)}`).join('-')}`;
+    return `${trendFilter}-${points.map((p) => `${p.x.toFixed(0)},${p.y !== null ? p.y.toFixed(0) : 'n'}`).join('-')}`;
   }, [trendFilter, points]);
 
   return (
@@ -315,7 +310,7 @@ const InteractiveTutorChart: React.FC<{ data: TutorChartPoint[]; trendFilter: Tr
         {/* Animated Group (traces left-to-right on mount or filter change) */}
         <g key={chartAnimationKey}>
           {/* Royal Blue Trend Line & Area (#0052B7) */}
-          {points.length > 0 && (
+          {validPoints.length > 1 && (
             <>
               <path d={areaD} fill="url(#tutorChartFill)" className="chart-area-reveal" />
               <path
@@ -344,9 +339,9 @@ const InteractiveTutorChart: React.FC<{ data: TutorChartPoint[]; trendFilter: Tr
           )}
 
           {/* Data point markers */}
-          {points.map((p, idx) => {
-            const markerDelay = points.length > 1
-              ? ((idx / (points.length - 1)) * 1.3).toFixed(2)
+          {validPoints.map((p, idx) => {
+            const markerDelay = validPoints.length > 1
+              ? ((idx / (validPoints.length - 1)) * 1.3).toFixed(2)
               : '0';
             return (
               <circle
@@ -364,10 +359,10 @@ const InteractiveTutorChart: React.FC<{ data: TutorChartPoint[]; trendFilter: Tr
           })}
 
           {/* Milestone assessment dots */}
-          {points.map((p, idx) => {
+          {validPoints.map((p, idx) => {
             if (p.assessmentLabels.length === 0) return null;
-            const markerDelay = points.length > 1
-              ? ((idx / (points.length - 1)) * 1.3).toFixed(2)
+            const markerDelay = validPoints.length > 1
+              ? ((idx / (validPoints.length - 1)) * 1.3).toFixed(2)
               : '0';
             return (
               <g
@@ -386,8 +381,12 @@ const InteractiveTutorChart: React.FC<{ data: TutorChartPoint[]; trendFilter: Tr
         {hoveredIdx !== null && points[hoveredIdx] && (
           <g>
             <line x1={points[hoveredIdx].x} y1={paddingTop} x2={points[hoveredIdx].x} y2={paddingTop + chartH} stroke="var(--brand)" strokeWidth="1.5" opacity="0.7" />
-            <circle cx={points[hoveredIdx].x} cy={points[hoveredIdx].y} r="4.5" fill="var(--brand)" />
-            <circle cx={points[hoveredIdx].x} cy={points[hoveredIdx].y} r="8" fill="var(--brand)" opacity="0.25" />
+            {points[hoveredIdx].y !== null && (
+              <>
+                <circle cx={points[hoveredIdx].x} cy={points[hoveredIdx].y} r="4.5" fill="var(--brand)" />
+                <circle cx={points[hoveredIdx].x} cy={points[hoveredIdx].y} r="8" fill="var(--brand)" opacity="0.25" />
+              </>
+            )}
           </g>
         )}
 
@@ -454,15 +453,23 @@ const InteractiveTutorChart: React.FC<{ data: TutorChartPoint[]; trendFilter: Tr
               {p.fullDateLabel || p.label}
             </div>
             <div className="flex items-baseline gap-1 mt-1">
-              <span
-                className="text-sm font-extrabold"
-                style={{
-                  color: p.value >= 81 ? '#22C55E' : p.value >= 75 ? '#F59E0B' : '#EF4444',
-                }}
-              >
-                {p.value}%
-              </span>
-              <span className="text-[9px] text-slate-500 dark:text-zinc-400">Total Composite Rating</span>
+              {p.value !== null ? (
+                <>
+                  <span
+                    className="text-sm font-extrabold"
+                    style={{
+                      color: p.value >= 81 ? '#22C55E' : p.value >= 75 ? '#F59E0B' : '#EF4444',
+                    }}
+                  >
+                    {p.value}%
+                  </span>
+                  <span className="text-[9px] text-slate-500 dark:text-zinc-400">Total Composite Rating</span>
+                </>
+              ) : (
+                <span className="text-[11px] font-semibold text-slate-400 dark:text-zinc-500">
+                  No records logged yet
+                </span>
+              )}
             </div>
             {p.assessmentLabels.length > 0 && (
               <div className="mt-1.5 bg-sky-50 dark:bg-[#0284C7]/20 border border-sky-200 dark:border-[#0284C7]/40 text-sky-700 dark:text-[#38BDF8] px-2 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1.5 shadow-sm dark:shadow-[0_0_8px_rgba(2,132,199,0.25)]">
@@ -654,194 +661,29 @@ export const TutorHome: React.FC = () => {
   const topAtRiskTitle = 'Top At-Risk Students';
 
   const last4WeeksData = useMemo(() => {
-    if (filteredStudents.length === 0 || grades.length === 0) return [];
-    const studentIds = new Set(filteredStudents.map((s) => String(s.id)));
-    const isAllSubject = !selectedSubject || selectedSubject.toLowerCase() === 'all';
-    const assessmentGrades = grades.filter((g) => {
-      if (!studentIds.has(String(g.student)) || g.component_type !== 'assessment' || isNotTakenGrade(g)) return false;
-      if (!isAllSubject && g.subject) {
-        const gradeSubj = g.subject.toLowerCase().trim();
-        const selSubj = selectedSubject.toLowerCase().trim();
-        if (!gradeSubj.includes(selSubj) && !selSubj.includes(gradeSubj)) {
-          return false;
-        }
-      }
-      return true;
+    return buildCompositeTrendPoints({
+      students: filteredStudents,
+      grades,
+      attendanceLogs: attendance,
+      trendFilter,
+      trendPage,
+      activeMilestone: tutorMilestone,
     });
-    if (assessmentGrades.length === 0) return [];
+  }, [filteredStudents, grades, attendance, trendFilter, tutorMilestone, trendPage]);
 
-    const now = new Date();
-    const oneDay = 24 * 60 * 60 * 1000;
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const formatDate = (date: Date) => date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-    const formatMonth = (date: Date) => date.toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
+  const validTrendValues = useMemo(
+    () => last4WeeksData.map((d) => d.value).filter((v): v is number => v !== null),
+    [last4WeeksData]
+  );
 
-    let periods: {
-      label: string;
-      fullDateLabel?: string;
-      dateRange: string;
-      start: Date;
-      end: Date;
-      scores: number[];
-      attendanceCount: number;
-      assessmentLabels: Set<string>;
-    }[];
-
-    if (trendFilter === 'day') {
-      const count = 10 * (trendPage + 1);
-      const allSchoolDays = getRecentSchoolWeekdays(count, now);
-      const schoolDays = allSchoolDays.slice(0, 10);
-      periods = schoolDays.map((d) => {
-        const start = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0);
-        const end = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 0, 0, 0);
-        const weekdayName = start.toLocaleDateString('en-US', { weekday: 'long' });
-        const monthFull = start.toLocaleDateString('en-US', { month: 'long' });
-        const dayNum = start.getDate();
-        const year = start.getFullYear();
-        const label = formatDate(start);
-        const fullDateLabel = `${monthFull} ${dayNum}, ${year} | ${weekdayName}`;
-        return {
-          label,
-          fullDateLabel,
-          dateRange: fullDateLabel,
-          start,
-          end,
-          scores: [] as number[],
-          attendanceCount: 0,
-          assessmentLabels: new Set<string>(),
-        };
-      });
-    } else {
-      const periodCount = 6;
-      periods = Array.from({ length: periodCount }).map((_, index) => {
-        let start: Date, end: Date, label: string, fullDateLabel: string;
-        const totalOffset = (periodCount - 1 - index) + trendPage * periodCount;
-        if (trendFilter === 'month') {
-          start = new Date(now.getFullYear(), now.getMonth() - totalOffset, 1);
-          end = new Date(now.getFullYear(), now.getMonth() - totalOffset + 1, 1);
-          label = formatMonth(start);
-          const monthFull = start.toLocaleDateString('en-US', { month: 'long' });
-          const year = start.getFullYear();
-          fullDateLabel = `${monthFull} ${year}`;
-        } else {
-          // week (5 school weekdays: Mon–Fri)
-          const offset = periodCount - 1 - index;
-          const dayOfWeek = now.getDay();
-          const diffToMon = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-          const currentWeekMon = new Date(startOfToday.getTime() + diffToMon * oneDay);
-          start = new Date(currentWeekMon.getTime() - totalOffset * 7 * oneDay);
-          const fri = new Date(start.getTime() + 4 * oneDay);
-          end = new Date(start.getTime() + 5 * oneDay);
-          label = `${formatDate(start)} – ${formatDate(fri)}`;
-          const startMonth = start.toLocaleDateString('en-US', { month: 'long' });
-          const friMonth = fri.toLocaleDateString('en-US', { month: 'long' });
-          const startDay = start.getDate();
-          const friDay = fri.getDate();
-          const friYear = fri.getFullYear();
-          const rangeText = startMonth === friMonth
-            ? `${startMonth} ${startDay}–${friDay}, ${friYear}`
-            : `${startMonth} ${startDay} – ${friMonth} ${friDay}, ${friYear}`;
-          fullDateLabel = `${rangeText} | Monday – Friday`;
-        }
-        return {
-          label,
-          fullDateLabel,
-          dateRange: fullDateLabel,
-          start,
-          end,
-          scores: [] as number[],
-          attendanceCount: 0,
-          assessmentLabels: new Set<string>(),
-        };
-      });
-    }
-
-    assessmentGrades.forEach((g) => {
-      const dateStr = g.date_logged ? g.date_logged.slice(0, 10) : '';
-      if (!dateStr) return;
-      const gDate = new Date(`${dateStr}T00:00:00`);
-      if (isNaN(gDate.getTime())) return;
-      for (const p of periods) {
-        if (gDate >= p.start && gDate < p.end) {
-          const scorePercent = g.total_score > 0 ? (g.score / g.total_score) * 100 : g.score;
-          p.scores.push(scorePercent);
-          const assessmentText = `${g.subject} ${g.remarks ?? ''}`.toUpperCase();
-          if (assessmentText.includes(tutorMilestone.toUpperCase())) {
-            p.assessmentLabels.add(tutorMilestone);
-          } else if (assessmentText.includes('ARAL SUMMER') || assessmentText.includes('SUMMER') || assessmentText.includes('BOSY')) {
-            p.assessmentLabels.add('ARAL Summer Assessment');
-          } else if (assessmentText.includes('MOSY')) {
-            p.assessmentLabels.add('MOSY');
-          } else if (assessmentText.includes('EOSY')) {
-            p.assessmentLabels.add('EOSY');
-          }
-          break;
-        }
-      }
-    });
-
-    attendance.forEach((att) => {
-      if (!studentIds.has(String(att.user))) return;
-      const dateStr = att.date ? att.date.slice(0, 10) : '';
-      if (!dateStr) return;
-      const attDate = new Date(`${dateStr}T00:00:00`);
-      if (isNaN(attDate.getTime())) return;
-      for (const p of periods) {
-        if (attDate >= p.start && attDate < p.end) {
-          p.attendanceCount += 1;
-          break;
-        }
-      }
-    });
-
-    const points = periods.map((p) => ({
-      label: p.label,
-      fullDateLabel: p.fullDateLabel,
-      dateRange: p.dateRange,
-      value: p.scores.length > 0 ? Math.round(p.scores.reduce((a, b) => a + b, 0) / p.scores.length) : null,
-      count: p.scores.length,
-      attendanceCount: p.attendanceCount,
-      assessmentLabels: Array.from(p.assessmentLabels),
-    }));
-
-    if (points.every((p) => p.value === null)) {
-      if (trendPage > 0) {
-        return points.map((p) => ({
-          label: p.label,
-          fullDateLabel: p.fullDateLabel,
-          dateRange: p.dateRange,
-          value: 0,
-          actualCount: 0,
-          attendanceCount: p.attendanceCount,
-          assessmentLabels: p.assessmentLabels,
-        }));
-      }
-      return [];
-    }
-
-    let lastValid = 70;
-    return points.map((p) => {
-      if (p.value !== null) lastValid = p.value;
-      return {
-        label: p.label,
-        fullDateLabel: p.fullDateLabel,
-        dateRange: p.dateRange,
-        value: p.value !== null ? p.value : lastValid,
-        actualCount: p.count,
-        attendanceCount: p.attendanceCount,
-        assessmentLabels: p.assessmentLabels,
-      };
-    });
-  }, [filteredStudents, grades, attendance, trendFilter, selectedSubject, tutorMilestone, trendPage]);
-
-  const highestScore = useMemo(() => last4WeeksData.length === 0 ? 0 : Math.max(...last4WeeksData.map((d) => d.value)), [last4WeeksData]);
-  const lowestScore = useMemo(() => last4WeeksData.length === 0 ? 0 : Math.min(...last4WeeksData.map((d) => d.value)), [last4WeeksData]);
+  const highestScore = useMemo(() => (validTrendValues.length === 0 ? 0 : Math.max(...validTrendValues)), [validTrendValues]);
+  const lowestScore = useMemo(() => (validTrendValues.length === 0 ? 0 : Math.min(...validTrendValues)), [validTrendValues]);
   const tutorTrendDir = useMemo(() => {
-    if (last4WeeksData.length < 2) return 'stable';
-    const first = last4WeeksData[0].value;
-    const last = last4WeeksData[last4WeeksData.length - 1].value;
+    if (validTrendValues.length < 2) return 'stable';
+    const first = validTrendValues[0];
+    const last = validTrendValues[validTrendValues.length - 1];
     return last > first ? 'up' : last < first ? 'down' : 'stable';
-  }, [last4WeeksData]);
+  }, [validTrendValues]);
 
   const greeting = useMemo(() => {
     const hour = new Date().getHours();
@@ -1148,13 +990,13 @@ export const TutorHome: React.FC = () => {
                 {[
                   {
                     label: 'Highest',
-                    numValue: last4WeeksData.length === 0 ? null : highestScore,
-                    color: last4WeeksData.length === 0 ? 'text-gray-400 dark:text-slate-500' : highestScore >= 81 ? 'text-risk-low' : highestScore >= 75 ? 'text-risk-medium' : 'text-risk-high',
+                    numValue: validTrendValues.length === 0 ? null : highestScore,
+                    color: validTrendValues.length === 0 ? 'text-gray-400 dark:text-slate-500' : highestScore >= 81 ? 'text-risk-low' : highestScore >= 75 ? 'text-risk-medium' : 'text-risk-high',
                   },
                   {
                     label: 'Lowest',
-                    numValue: last4WeeksData.length === 0 ? null : lowestScore,
-                    color: last4WeeksData.length === 0 ? 'text-gray-400 dark:text-slate-500' : lowestScore >= 81 ? 'text-risk-low' : lowestScore >= 75 ? 'text-risk-medium' : 'text-risk-high',
+                    numValue: validTrendValues.length === 0 ? null : lowestScore,
+                    color: validTrendValues.length === 0 ? 'text-gray-400 dark:text-slate-500' : lowestScore >= 81 ? 'text-risk-low' : lowestScore >= 75 ? 'text-risk-medium' : 'text-risk-high',
                   },
                 ].map((stat) => (
                   <div key={stat.label} className="bg-gray-50/80 dark:bg-[#111111] px-2.5 py-1.5 rounded-lg border border-gray-100 dark:border-[#1A1A1A] text-center flex flex-col justify-center">
@@ -1163,6 +1005,7 @@ export const TutorHome: React.FC = () => {
                       <AnimatedCounter
                         value={stat.numValue}
                         duration={850}
+                        decimals={stat.numValue !== null && stat.numValue % 1 !== 0 ? 1 : 0}
                         suffix="%"
                         fallback="—"
                         alwaysFromZero
@@ -1173,7 +1016,7 @@ export const TutorHome: React.FC = () => {
                 <div className="bg-gray-50/80 dark:bg-[#111111] px-2.5 py-1.5 rounded-lg border border-gray-100 dark:border-[#1A1A1A] text-center flex flex-col justify-center">
                   <p className="text-[10px] font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wider leading-tight">Trend</p>
                   <div className="mt-0.5 leading-tight">
-                    {last4WeeksData.length === 0 ? (
+                    {validTrendValues.length === 0 ? (
                       <span className="text-sm sm:text-base font-bold text-gray-400 dark:text-slate-500">—</span>
                     ) : tutorTrendDir === 'up' ? (
                       <span className="text-sm sm:text-base font-bold text-risk-low">Improving</span>
@@ -1185,10 +1028,10 @@ export const TutorHome: React.FC = () => {
                   </div>
                 </div>
                 <Link
-                  to="/tutor/analytics"
+                  to="/tutor/analytics#student-performance-details"
                   className="flex items-center justify-center gap-1.5 rounded-lg border border-gray-200 dark:border-[#222222] bg-gray-50 dark:bg-[#141414] px-3 py-1.5 text-xs font-semibold text-gray-700 dark:text-slate-200 hover:bg-gray-100 dark:hover:bg-[#1f1f1f] transition-all"
                 >
-                  <span>See Analytics</span>
+                  <span>See More</span>
                   <span className="font-bold text-gray-400" aria-hidden="true">&gt;</span>
                 </Link>
               </div>

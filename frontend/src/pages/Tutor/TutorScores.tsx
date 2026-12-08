@@ -186,11 +186,8 @@ const sanitizeScoreInput = (rawVal: string, maxVal?: number): number | '' => {
 
 /** Show up to 2 decimal places but omit trailing zeros (100.00 → 100, 99.5 → 99.5, 99.57 → 99.57) */
 const smartPct = (n: number): string => {
-  if (n === null || n === undefined || isNaN(n)) return '0';
-  const fixed2 = n.toFixed(2);
-  // Remove trailing zeros after decimal point
-  const trimmed = parseFloat(fixed2).toString();
-  return isNaN(Number(trimmed)) ? '0' : trimmed;
+  if (n === null || n === undefined || !Number.isFinite(n)) return '0.00';
+  return n.toFixed(2);
 };
 
 const blockSymbolKeys = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -234,39 +231,6 @@ const formatTimeStr = (dateStr: string | null | undefined) => {
 
 const formatDateKey = (year: number, month: number, day: number) =>
   `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-
-const extractTimeFromDateStr = (dateStr: string | null | undefined): string => {
-  if (!dateStr) {
-    const now = new Date();
-    return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-  }
-  const normalized = dateStr.includes(' ') && !dateStr.includes('T') ? dateStr.replace(' ', 'T') : dateStr;
-  const d = new Date(normalized);
-  if (isNaN(d.getTime())) {
-    const now = new Date();
-    return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-  }
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-};
-
-const formatEditTime = (value: string) => {
-  if (!value) return 'Set time';
-  const [hours, minutes] = value.split(':').map(Number);
-  const period = hours >= 12 ? 'PM' : 'AM';
-  return `${hours % 12 || 12}:${String(minutes).padStart(2, '0')} ${period}`;
-};
-
-const updateEditTimePart = (currentTime: string, part: 'hour' | 'minute' | 'period', partValue: string) => {
-  const [rawHours, rawMinutes] = currentTime ? currentTime.split(':').map(Number) : [0, 0];
-  const currentPeriod = rawHours >= 12 ? 'PM' : 'AM';
-  const currentHour = rawHours % 12 || 12;
-  const hour = part === 'hour' ? Number(partValue) : currentHour;
-  const minute = part === 'minute' ? Number(partValue) : rawMinutes;
-  const period = part === 'period' ? partValue : currentPeriod;
-  let hours24 = hour % 12;
-  if (period === 'PM') hours24 += 12;
-  return `${String(hours24).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
-};
 
 const calculatePickerPosition = (picker: 'date' | 'time', anchor: HTMLElement) => {
   const bounds = anchor.getBoundingClientRect();
@@ -459,20 +423,10 @@ interface ScoreEntryTableProps {
   editingGradeId: number | null;
   editScore: number | '';
   editStatus: 'Taken' | 'Not';
-  editDate: string;
-  editTime: string;
-  openEditPicker: 'date' | 'time' | null;
-  editPickerPosition: { top: number; left: number };
-  editTimePickerRef: React.RefObject<HTMLDivElement | null>;
-  grades: Grade[];
   blockSymbolKeys: (event: React.KeyboardEvent<HTMLInputElement>) => void;
   sanitizeScoreInput: (value: string, maxScore: number) => number | '';
   setEditScore: (score: number | '') => void;
   setEditStatus: (status: 'Taken' | 'Not') => void;
-  setEditDate: (date: string) => void;
-  setEditTime: (time: string) => void;
-  toggleEditPicker: (picker: 'date' | 'time', event: React.MouseEvent<HTMLButtonElement>) => void;
-  setOpenEditPicker: (picker: 'date' | 'time' | null) => void;
   startEditingGrade: (grade: Grade) => void;
   cancelEditingGrade: () => void;
   saveEditingGrade: () => void;
@@ -489,20 +443,10 @@ const ScoreEntryTable: React.FC<ScoreEntryTableProps> = ({
   editingGradeId,
   editScore,
   editStatus,
-  editDate,
-  editTime,
-  openEditPicker,
-  editPickerPosition,
-  editTimePickerRef,
-  grades,
   blockSymbolKeys,
   sanitizeScoreInput,
   setEditScore,
   setEditStatus,
-  setEditDate,
-  setEditTime,
-  toggleEditPicker,
-  setOpenEditPicker,
   startEditingGrade,
   cancelEditingGrade,
   saveEditingGrade,
@@ -557,13 +501,13 @@ const ScoreEntryTable: React.FC<ScoreEntryTableProps> = ({
     });
   }, [rows, sortConfig]);
 
-  const SortableScoreHeader: React.FC<{ label: string; sortKey: ScoreSortKey }> = ({ label, sortKey }) => {
+  const SortableScoreHeader: React.FC<{ label: string; sortKey: ScoreSortKey; align?: 'left' | 'right' }> = ({ label, sortKey, align = 'left' }) => {
     const isActive = sortConfig.key === sortKey;
     return (
       <button
         type="button"
         onClick={() => toggleSort(sortKey)}
-        className="inline-flex items-center gap-1.5 text-left transition-colors hover:text-gray-900 dark:hover:text-white cursor-pointer"
+        className={`inline-flex items-center gap-1.5 transition-colors hover:text-gray-900 dark:hover:text-white cursor-pointer ${align === 'right' ? 'justify-end text-right ml-auto' : 'text-left'}`}
         aria-label={`Sort by ${label}`}
       >
         {label}
@@ -585,7 +529,7 @@ const ScoreEntryTable: React.FC<ScoreEntryTableProps> = ({
             <tr className="divide-x divide-gray-100 dark:divide-[#1A1A1A] bg-gray-50 dark:bg-[#151515]">
               <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] w-[22%] px-4 py-3 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 whitespace-nowrap border-b border-gray-200 dark:border-[#222222]"><SortableScoreHeader label="STUDENT" sortKey="student" /></th>
               <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] w-[18%] px-4 py-3 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 whitespace-nowrap border-b border-gray-200 dark:border-[#222222]"><SortableScoreHeader label="DESCRIPTION" sortKey="description" /></th>
-              <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] w-[10%] px-4 py-3 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 whitespace-nowrap border-b border-gray-200 dark:border-[#222222]"><SortableScoreHeader label="SCORE" sortKey="score" /></th>
+              <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] w-[10%] px-4 py-3 text-right text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 whitespace-nowrap border-b border-gray-200 dark:border-[#222222]"><SortableScoreHeader label="SCORE" sortKey="score" align="right" /></th>
               <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] w-[12%] px-4 py-3 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 whitespace-nowrap border-b border-gray-200 dark:border-[#222222]"><SortableScoreHeader label="REMARK" sortKey="remark" /></th>
               <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] w-[10%] px-4 py-3 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 whitespace-nowrap border-b border-gray-200 dark:border-[#222222]"><SortableScoreHeader label="STATUS" sortKey="status" /></th>
               <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] w-[14%] px-4 py-3 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 whitespace-nowrap border-b border-gray-200 dark:border-[#222222]"><SortableScoreHeader label="DATE" sortKey="date" /></th>
@@ -618,7 +562,7 @@ const ScoreEntryTable: React.FC<ScoreEntryTableProps> = ({
                       {descriptionVal}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-xs whitespace-nowrap">
+                  <td className="px-4 py-3 text-xs text-right tabular-nums whitespace-nowrap">
                     {isEditing ? (
                       <input
                         type="text"
@@ -627,15 +571,15 @@ const ScoreEntryTable: React.FC<ScoreEntryTableProps> = ({
                         disabled={editStatus === 'Not'}
                         onKeyDown={blockSymbolKeys}
                         onChange={(event) => setEditScore(sanitizeScoreInput(event.target.value, Number(grade.total_score)))}
-                        className={`w-20 rounded-lg border border-gray-200 dark:border-[#222222] bg-white dark:bg-[#161616] px-2 py-1 text-xs font-bold outline-none focus:border-[var(--brand)] ${editStatus === 'Not' ? 'bg-gray-100 dark:bg-[#1A1A1A] text-gray-400 dark:text-slate-500 cursor-not-allowed opacity-75 text-center' : ''}`}
+                        className={`w-20 rounded-lg border border-gray-200 dark:border-[#222222] bg-white dark:bg-[#161616] px-2 py-1 text-xs font-bold text-right tabular-nums outline-none focus:border-[var(--brand)] ${editStatus === 'Not' ? 'bg-gray-100 dark:bg-[#1A1A1A] text-gray-400 dark:text-slate-500 cursor-not-allowed opacity-75 text-center' : ''}`}
                       />
                     ) : isNotTaken ? (
                       <span className="font-mono font-bold text-gray-400 dark:text-slate-500">-</span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 font-mono">
-                        <span className="font-bold text-gray-900 dark:text-slate-100">{grade.score}</span>
+                      <span className="inline-flex items-center justify-end gap-1 font-mono tabular-nums">
+                        <span className="font-bold text-gray-900 dark:text-slate-100">{Number(grade.score).toFixed(2)}</span>
                         <span className="text-gray-400 dark:text-slate-500">/</span>
-                        <span className="font-medium text-gray-500 dark:text-slate-400">{grade.total_score}</span>
+                        <span className="font-medium text-gray-500 dark:text-slate-400">{Number(grade.total_score).toFixed(2)}</span>
                       </span>
                     )}
                   </td>
@@ -677,30 +621,7 @@ const ScoreEntryTable: React.FC<ScoreEntryTableProps> = ({
                     )}
                   </td>
                   <td className="px-4 py-3 text-gray-600 dark:text-slate-300 whitespace-nowrap text-xs">
-                    {isEditing ? (
-                      <div className="relative inline-block">
-                        <button
-                          type="button"
-                          onClick={(event) => toggleEditPicker('date', event)}
-                          className="h-8 rounded-md border border-gray-200 dark:border-[#1A1A1A] bg-gray-50 dark:bg-[#161616] px-2.5 text-xs font-semibold outline-none transition-all cursor-pointer hover:bg-gray-100 hover:text-gray-700"
-                          style={{ color: editDate ? '#1f2937' : '#9ca3af' }}
-                        >
-                          {editDate || 'Select date'}
-                        </button>
-                        {openEditPicker === 'date' && createPortal(
-                          <ScoreCalendarDropdown
-                            selectedDate={editDate}
-                            onSelectDate={setEditDate}
-                            onClear={() => setEditDate('')}
-                            onClose={() => setOpenEditPicker(null)}
-                            loggedDates={new Set(grades.map((entry) => entry.date_logged))}
-                            className="fixed"
-                            style={{ position: 'fixed', top: editPickerPosition.top, left: editPickerPosition.left, marginTop: 0 }}
-                          />,
-                          document.body
-                        )}
-                      </div>
-                    ) : (() => {
+                    {(() => {
                       const formatted = formatDateStr(grade.date_logged);
                       if (formatted && formatted.includes(' | ')) {
                         const [datePart, dayPart] = formatted.split(' | ');
@@ -716,75 +637,7 @@ const ScoreEntryTable: React.FC<ScoreEntryTableProps> = ({
                     })()}
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap text-xs">
-                    {isEditing ? (
-                      <div className="relative inline-block">
-                        <button
-                          type="button"
-                          onClick={(event) => toggleEditPicker('time', event)}
-                          className="h-8 rounded-md border border-gray-200 dark:border-[#1A1A1A] bg-gray-50 dark:bg-[#161616] px-2.5 text-xs font-semibold outline-none transition-all cursor-pointer hover:bg-gray-100 hover:text-gray-700"
-                          style={{ color: editTime ? '#1f2937' : '#9ca3af' }}
-                        >
-                          {formatEditTime(editTime)}
-                        </button>
-                        {openEditPicker === 'time' && createPortal(
-                          <div
-                            ref={editTimePickerRef}
-                            className="fixed z-[70] w-64 rounded-xl border border-gray-200 dark:border-[#1A1A1A] bg-white dark:bg-[#111111] p-3.5 shadow-2xl font-sans text-slate-800 dark:text-slate-100 animate-in fade-in zoom-in-95 duration-150"
-                            style={{ top: editPickerPosition.top, left: editPickerPosition.left, fontFamily: "'Poppins', -apple-system, BlinkMacSystemFont, sans-serif" }}
-                          >
-                            <div className="flex items-center justify-between pb-2 mb-2.5 border-b border-gray-100 dark:border-[#1A1A1A]">
-                              <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Set time</p>
-                              <button
-                                type="button"
-                                onClick={() => setOpenEditPicker(null)}
-                                className="rounded-md p-1 text-gray-400 hover:text-gray-600 hover:bg-gray-100 dark:hover:bg-slate-800 transition cursor-pointer"
-                                aria-label="Close time picker"
-                              >
-                                <X className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                            <div className="grid grid-cols-3 gap-2">
-                              <select
-                                value={String(Number(editTime ? editTime.split(':')[0] : 0) % 12 || 12)}
-                                onChange={(event) => setEditTime(updateEditTimePart(editTime, 'hour', event.target.value))}
-                                className="rounded-md border border-gray-200 dark:border-[#1A1A1A] bg-slate-50 dark:bg-[#161616] px-2 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none focus:border-[var(--brand)] cursor-pointer"
-                              >
-                                {Array.from({ length: 12 }, (_, index) => (
-                                  <option key={index + 1} value={index + 1}>{index + 1}</option>
-                                ))}
-                              </select>
-                              <select
-                                value={String(Number(editTime ? editTime.split(':')[1] : 0)).padStart(2, '0')}
-                                onChange={(event) => setEditTime(updateEditTimePart(editTime, 'minute', event.target.value))}
-                                className="rounded-md border border-gray-200 dark:border-[#1A1A1A] bg-slate-50 dark:bg-[#161616] px-2 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none focus:border-[var(--brand)] cursor-pointer"
-                              >
-                                {Array.from({ length: 60 }, (_, index) => (
-                                  <option key={index} value={String(index).padStart(2, '0')}>{String(index).padStart(2, '0')}</option>
-                                ))}
-                              </select>
-                              <select
-                                value={editTime && Number(editTime.split(':')[0]) >= 12 ? 'PM' : 'AM'}
-                                onChange={(event) => setEditTime(updateEditTimePart(editTime, 'period', event.target.value))}
-                                className="rounded-md border border-gray-200 dark:border-[#1A1A1A] bg-slate-50 dark:bg-[#161616] px-2 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none focus:border-[var(--brand)] cursor-pointer"
-                              >
-                                <option value="AM">AM</option>
-                                <option value="PM">PM</option>
-                              </select>
-                            </div>
-                            <div className="mt-3 flex items-center justify-end border-t border-gray-100 dark:border-[#1A1A1A] pt-2 text-[11px] font-semibold">
-                              <button
-                                type="button"
-                                onClick={() => setOpenEditPicker(null)}
-                                className="text-[var(--brand)] transition hover:underline cursor-pointer font-bold"
-                              >
-                                Done
-                              </button>
-                            </div>
-                          </div>,
-                          document.body
-                        )}
-                      </div>
-                    ) : (() => {
+                    {(() => {
                       const formattedTime = formatTimeStr(grade.created_at);
                       if (!formattedTime || formattedTime === '—' || formattedTime === '-') {
                         return <span className="text-gray-300 dark:text-slate-600 font-medium">—</span>;
@@ -826,8 +679,8 @@ const ScoreEntryTable: React.FC<ScoreEntryTableProps> = ({
               <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] w-[18%] min-w-[110px] px-2 py-2 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-r border-gray-100 dark:border-[#1A1A1A]">
                 <SortableScoreHeader label="DESCRIPTION" sortKey="description" />
               </th>
-              <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] w-[12%] min-w-[75px] px-2 py-2 text-center text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-r border-gray-100 dark:border-[#1A1A1A]">
-                <SortableScoreHeader label="SCORE" sortKey="score" />
+              <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] w-[12%] min-w-[75px] px-2 py-2 text-right text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-r border-gray-100 dark:border-[#1A1A1A]">
+                <SortableScoreHeader label="SCORE" sortKey="score" align="right" />
               </th>
               <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] w-[12%] min-w-[75px] px-2 py-2 text-center text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-r border-gray-100 dark:border-[#1A1A1A]">
                 <SortableScoreHeader label="REMARK" sortKey="remark" />
@@ -876,7 +729,7 @@ const ScoreEntryTable: React.FC<ScoreEntryTableProps> = ({
                       {descriptionVal}
                     </span>
                   </td>
-                  <td className="px-2 py-2 text-center text-xs border-b border-r border-gray-100 dark:border-[#1A1A1A]">
+                  <td className="px-2 py-2 text-right tabular-nums text-xs border-b border-r border-gray-100 dark:border-[#1A1A1A]">
                     {isEditing ? (
                       <input
                         type="text"
@@ -885,17 +738,17 @@ const ScoreEntryTable: React.FC<ScoreEntryTableProps> = ({
                         disabled={editStatus === 'Not'}
                         onKeyDown={blockSymbolKeys}
                         onChange={(event) => setEditScore(sanitizeScoreInput(event.target.value, Number(grade.total_score)))}
-                        className={`w-16 h-7.5 rounded-md border border-gray-200 dark:border-[#222222] bg-white dark:bg-[#161616] px-1 text-center text-xs font-bold text-gray-900 dark:text-slate-100 outline-none focus:border-[var(--brand)] ${
-                          editStatus === 'Not' ? 'bg-gray-100 dark:bg-[#1A1A1A] text-gray-400 dark:text-slate-500 opacity-75' : ''
+                        className={`w-16 h-7.5 rounded-md border border-gray-200 dark:border-[#222222] bg-white dark:bg-[#161616] px-1 text-right tabular-nums text-xs font-bold text-gray-900 dark:text-slate-100 outline-none focus:border-[var(--brand)] ${
+                          editStatus === 'Not' ? 'bg-gray-100 dark:bg-[#1A1A1A] text-gray-400 dark:text-slate-500 opacity-75 text-center' : ''
                         }`}
                       />
                     ) : isNotTaken ? (
                       <span className="font-mono font-bold text-xs text-gray-400 dark:text-slate-500">-</span>
                     ) : (
-                      <div className="flex flex-col items-center justify-center font-mono">
+                      <div className="flex flex-col items-end justify-center font-mono tabular-nums">
                         <span className="font-bold text-xs text-gray-900 dark:text-slate-100 whitespace-nowrap">
-                          {grade.score}{' '}
-                          <span className="font-normal text-gray-400 dark:text-slate-500">/ {grade.total_score}</span>
+                          {Number(grade.score).toFixed(2)}{' '}
+                          <span className="font-normal text-gray-400 dark:text-slate-500">/ {Number(grade.total_score).toFixed(2)}</span>
                         </span>
                         <span className={`text-[10px] font-extrabold ${scoreColor(scorePercentage)}`}>
                           {`${smartPct(scorePercentage)}%`}
@@ -943,107 +796,12 @@ const ScoreEntryTable: React.FC<ScoreEntryTableProps> = ({
                     )}
                   </td>
                   <td className="px-2 py-2 text-gray-600 dark:text-slate-300 whitespace-nowrap text-xs border-b border-r border-gray-100 dark:border-[#1A1A1A]">
-                    {isEditing ? (
-                      <div className="relative inline-block">
-                        <button
-                          type="button"
-                          onClick={(event) => toggleEditPicker('date', event)}
-                          className="h-7.5 rounded-md border border-gray-200 dark:border-[#1A1A1A] bg-gray-50 dark:bg-[#161616] px-2 text-xs font-semibold outline-none transition-all cursor-pointer hover:bg-gray-100 hover:text-gray-700"
-                          style={{ color: editDate ? '#1f2937' : '#9ca3af' }}
-                        >
-                          {editDate || 'Select date'}
-                        </button>
-                        {openEditPicker === 'date' &&
-                          createPortal(
-                            <ScoreCalendarDropdown
-                              selectedDate={editDate}
-                              onSelectDate={setEditDate}
-                              onClear={() => setEditDate('')}
-                              onClose={() => setOpenEditPicker(null)}
-                              loggedDates={new Set(grades.map((entry) => entry.date_logged))}
-                              className="fixed"
-                              style={{ position: 'fixed', top: editPickerPosition.top, left: editPickerPosition.left, marginTop: 0 }}
-                            />,
-                            document.body
-                          )}
-                      </div>
-                    ) : (
-                      <span className="font-semibold text-gray-800 dark:text-slate-200">
-                        {formatShortDateStr(grade.date_logged)}
-                      </span>
-                    )}
+                    <span className="font-semibold text-gray-800 dark:text-slate-200">
+                      {formatShortDateStr(grade.date_logged)}
+                    </span>
                   </td>
                   <td className="px-2 py-2 whitespace-nowrap text-xs border-b border-r border-gray-100 dark:border-[#1A1A1A]">
-                    {isEditing ? (
-                      <div className="relative inline-block">
-                        <button
-                          type="button"
-                          onClick={(event) => toggleEditPicker('time', event)}
-                          className="h-7.5 rounded-md border border-gray-200 dark:border-[#1A1A1A] bg-gray-50 dark:bg-[#161616] px-2 text-xs font-semibold outline-none transition-all cursor-pointer hover:bg-gray-100 hover:text-gray-700"
-                          style={{ color: editTime ? '#1f2937' : '#9ca3af' }}
-                        >
-                          {formatEditTime(editTime)}
-                        </button>
-                        {openEditPicker === 'time' &&
-                          createPortal(
-                            <div
-                              ref={editTimePickerRef}
-                              className="fixed z-[70] w-64 rounded-xl border border-gray-200 dark:border-[#1A1A1A] bg-white dark:bg-[#111111] p-3.5 shadow-2xl font-sans text-slate-800 dark:text-slate-100 animate-in fade-in zoom-in-95 duration-150"
-                              style={{ top: editPickerPosition.top, left: editPickerPosition.left, fontFamily: "'Poppins', -apple-system, BlinkMacSystemFont, sans-serif" }}
-                            >
-                              <div className="flex items-center justify-between pb-2 mb-2.5 border-b border-gray-100 dark:border-[#1A1A1A]">
-                                <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Set time</p>
-                                <button
-                                  type="button"
-                                  onClick={() => setOpenEditPicker(null)}
-                                  className="rounded-md p-1 text-gray-400 hover:text-gray-600 hover:bg-gray-100 dark:hover:bg-slate-800 transition cursor-pointer"
-                                  aria-label="Close time picker"
-                                >
-                                  <X className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                              <div className="grid grid-cols-3 gap-2">
-                                <select
-                                  value={String(Number(editTime ? editTime.split(':')[0] : 0) % 12 || 12)}
-                                  onChange={(event) => setEditTime(updateEditTimePart(editTime, 'hour', event.target.value))}
-                                  className="rounded-md border border-gray-200 dark:border-[#1A1A1A] bg-slate-50 dark:bg-[#161616] px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none focus:border-[var(--brand)] cursor-pointer"
-                                >
-                                  {Array.from({ length: 12 }, (_, index) => (
-                                    <option key={index + 1} value={index + 1}>{index + 1}</option>
-                                  ))}
-                                </select>
-                                <select
-                                  value={String(Number(editTime ? editTime.split(':')[1] : 0)).padStart(2, '0')}
-                                  onChange={(event) => setEditTime(updateEditTimePart(editTime, 'minute', event.target.value))}
-                                  className="rounded-md border border-gray-200 dark:border-[#1A1A1A] bg-slate-50 dark:bg-[#161616] px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none focus:border-[var(--brand)] cursor-pointer"
-                                >
-                                  {Array.from({ length: 60 }, (_, index) => (
-                                    <option key={index} value={String(index).padStart(2, '0')}>{String(index).padStart(2, '0')}</option>
-                                  ))}
-                                </select>
-                                <select
-                                  value={editTime && Number(editTime.split(':')[0]) >= 12 ? 'PM' : 'AM'}
-                                  onChange={(event) => setEditTime(updateEditTimePart(editTime, 'period', event.target.value))}
-                                  className="rounded-md border border-gray-200 dark:border-[#1A1A1A] bg-slate-50 dark:bg-[#161616] px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none focus:border-[var(--brand)] cursor-pointer"
-                                >
-                                  <option value="AM">AM</option>
-                                  <option value="PM">PM</option>
-                                </select>
-                              </div>
-                              <div className="mt-3 flex items-center justify-end border-t border-gray-100 dark:border-[#1A1A1A] pt-2 text-[11px] font-semibold">
-                                <button
-                                  type="button"
-                                  onClick={() => setOpenEditPicker(null)}
-                                  className="text-[var(--brand)] transition hover:underline cursor-pointer font-bold"
-                                >
-                                  Done
-                                </button>
-                              </div>
-                            </div>,
-                            document.body
-                          )}
-                      </div>
-                    ) : (() => {
+                    {(() => {
                       const formattedTime = formatTimeStr(grade.created_at);
                       if (!formattedTime || formattedTime === '—' || formattedTime === '-') {
                         return <span className="text-gray-300 dark:text-slate-600 font-medium">—</span>;
@@ -1615,12 +1373,6 @@ export const TutorScores: React.FC<TutorScoresProps> = ({ pageMode }) => {
   const [editingGradeId, setEditingGradeId] = useState<number | null>(null);
   const [editScore, setEditScore] = useState<number | ''>('');
   const [editStatus, setEditStatus] = useState<'Taken' | 'Not'>('Taken');
-  const [editDate, setEditDate] = useState('');
-  const [editTime, setEditTime] = useState('');
-  const [openEditPicker, setOpenEditPicker] = useState<'date' | 'time' | null>(null);
-  const [editPickerPosition, setEditPickerPosition] = useState({ top: 0, left: 0 });
-  const editPickerAnchorRef = useRef<HTMLButtonElement | null>(null);
-  const editTimePickerRef = useRef<HTMLDivElement | null>(null);
   const [isEditingGrade, setIsEditingGrade] = useState(false);
 
   const fetchGrades = async () => {
@@ -1947,14 +1699,10 @@ export const TutorScores: React.FC<TutorScoresProps> = ({ pageMode }) => {
     const isNotTaken = grade.remarks?.trim().toLowerCase() === 'not taken';
     setEditScore(isNotTaken ? 0 : grade.score);
     setEditStatus(isNotTaken ? 'Not' : 'Taken');
-    setEditDate(grade.date_logged || '');
-    setEditTime(extractTimeFromDateStr(grade.created_at));
-    setOpenEditPicker(null);
   };
 
   const cancelEditingGrade = () => {
     setEditingGradeId(null);
-    setOpenEditPicker(null);
   };
 
   const handleDismissSuccessModal = () => {
@@ -1969,47 +1717,6 @@ export const TutorScores: React.FC<TutorScoresProps> = ({ pageMode }) => {
     }, 4500);
     return () => clearTimeout(timer);
   }, [showSuccessModal]);
-
-  const toggleEditPicker = (picker: 'date' | 'time', event: React.MouseEvent<HTMLButtonElement>) => {
-    if (openEditPicker === picker) {
-      setOpenEditPicker(null);
-      return;
-    }
-    editPickerAnchorRef.current = event.currentTarget;
-    setEditPickerPosition(calculatePickerPosition(picker, event.currentTarget));
-    setOpenEditPicker(picker);
-  };
-
-  useEffect(() => {
-    if (!openEditPicker) return;
-    const updatePosition = () => {
-      const anchor = editPickerAnchorRef.current;
-      if (!anchor) return;
-      setEditPickerPosition(calculatePickerPosition(openEditPicker, anchor));
-    };
-    window.addEventListener('scroll', updatePosition, true);
-    window.addEventListener('resize', updatePosition);
-    return () => {
-      window.removeEventListener('scroll', updatePosition, true);
-      window.removeEventListener('resize', updatePosition);
-    };
-  }, [openEditPicker]);
-
-  useEffect(() => {
-    if (openEditPicker !== 'time') return;
-    const handlePointerDown = (e: MouseEvent) => {
-      if (
-        editTimePickerRef.current &&
-        !editTimePickerRef.current.contains(e.target as Node) &&
-        editPickerAnchorRef.current &&
-        !editPickerAnchorRef.current.contains(e.target as Node)
-      ) {
-        setOpenEditPicker(null);
-      }
-    };
-    document.addEventListener('mousedown', handlePointerDown);
-    return () => document.removeEventListener('mousedown', handlePointerDown);
-  }, [openEditPicker]);
 
   const toggleEntryCalendar = (event: React.MouseEvent<HTMLButtonElement>) => {
     if (showEntryCalendarPopover) {
@@ -2037,7 +1744,7 @@ export const TutorScores: React.FC<TutorScoresProps> = ({ pageMode }) => {
   }, [showEntryCalendarPopover]);
 
   const saveEditingGrade = async () => {
-    if (editingGradeId === null || (editScore === '' && editStatus !== 'Not') || !editDate) return;
+    if (editingGradeId === null || (editScore === '' && editStatus !== 'Not')) return;
     setIsEditingGrade(true);
     try {
       const finalScore = editStatus === 'Not' ? 0 : Number(editScore);
@@ -2048,17 +1755,12 @@ export const TutorScores: React.FC<TutorScoresProps> = ({ pageMode }) => {
       const payload: Partial<Grade> = {
         score: finalScore,
         remarks: finalRemarks,
-        date_logged: editDate,
       };
-      if (editTime) {
-        payload.created_at = `${editDate}T${editTime}:00`;
-      }
       const updatedGrade = await academicService.updateGrade(editingGradeId, payload);
       setGrades((prev) =>
         prev.map((g) => (g.id === editingGradeId ? { ...g, ...updatedGrade } : g))
       );
       setEditingGradeId(null);
-      setOpenEditPicker(null);
       setSuccessModalTitle('Score Record Updated');
       setSaveSuccessMsg('Score record updated successfully.');
       setShowSuccessModal(true);
@@ -3116,20 +2818,10 @@ export const TutorScores: React.FC<TutorScoresProps> = ({ pageMode }) => {
                   editingGradeId={editingGradeId}
                   editScore={editScore}
                   editStatus={editStatus}
-                  editDate={editDate}
-                  editTime={editTime}
-                  openEditPicker={openEditPicker}
-                  editPickerPosition={editPickerPosition}
-                  editTimePickerRef={editTimePickerRef}
-                  grades={grades}
                   blockSymbolKeys={blockSymbolKeys}
                   sanitizeScoreInput={sanitizeScoreInput}
                   setEditScore={setEditScore}
                   setEditStatus={setEditStatus}
-                  setEditDate={setEditDate}
-                  setEditTime={setEditTime}
-                  toggleEditPicker={toggleEditPicker}
-                  setOpenEditPicker={setOpenEditPicker}
                   startEditingGrade={startEditingGrade}
                   cancelEditingGrade={cancelEditingGrade}
                   saveEditingGrade={saveEditingGrade}

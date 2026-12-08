@@ -7,6 +7,7 @@ and the principal dashboard.
 import uuid
 from datetime import timedelta
 
+from django.db import IntegrityError
 from django.db.models import Avg, Count, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -1098,19 +1099,19 @@ class AttendanceScanView(APIView):
                         'error': 'No active attendance session found. Please start a session before scanning students.'
                     }, status=status.HTTP_400_BAD_REQUEST)
 
-                # Check if student is already marked present for this session
-                existing_att = ApiAttendance.objects.filter(user=student_candidate, session=active_session).first()
-                if not existing_att:
-                    existing_att = ApiAttendance.objects.filter(
-                        user=student_candidate,
-                        date=today,
-                        tutor=active_session.creator,
-                        session__isnull=True
-                    ).first()
+                # Check if student already has an attendance record for today (DB enforces unique_together on user + date)
+                existing_att = ApiAttendance.objects.filter(user=student_candidate, date=today).first()
 
                 if existing_att:
+                    existing_status = (existing_att.status or 'present').upper()
+                    error_msg = (
+                        f"{student_candidate.get_full_name()} already has an {existing_status} attendance record for today. "
+                        f"You can update it in View Attendance History."
+                        if existing_status != 'PRESENT'
+                        else f"{student_candidate.get_full_name()} is already marked PRESENT for today."
+                    )
                     return Response({
-                        'error': f"{student_candidate.get_full_name()} is already marked {existing_att.status.upper()} for this session.",
+                        'error': error_msg,
                         'student': {
                             'id': str(student_candidate.id),
                             'name': student_candidate.get_full_name(),
@@ -1120,17 +1121,30 @@ class AttendanceScanView(APIView):
                     }, status=status.HTTP_400_BAD_REQUEST)
 
                 active_sy = SchoolYear.objects.filter(is_active=True).first()
-                attendance = ApiAttendance.objects.create(
-                    user          = student_candidate,
-                    role          = 'student',
-                    date          = today,
-                    time_in       = current_time,
-                    status        = 'present',
-                    tutor         = active_session.creator,
-                    aral_activity = active_session.aral_activity,
-                    session       = active_session,
-                    school_year   = active_sy,
-                )
+                try:
+                    attendance = ApiAttendance.objects.create(
+                        user          = student_candidate,
+                        role          = 'student',
+                        date          = today,
+                        time_in       = current_time,
+                        status        = 'present',
+                        tutor         = active_session.creator,
+                        aral_activity = active_session.aral_activity,
+                        session       = active_session,
+                        school_year   = active_sy,
+                    )
+                except IntegrityError:
+                    dup_att = ApiAttendance.objects.filter(user=student_candidate, date=today).first()
+                    dup_status = (dup_att.status or 'present').upper() if dup_att else 'PRESENT'
+                    return Response({
+                        'error': f"{student_candidate.get_full_name()} already has a {dup_status} attendance record for today.",
+                        'student': {
+                            'id': str(student_candidate.id),
+                            'name': student_candidate.get_full_name(),
+                            'lrn': student_candidate.lrn,
+                        },
+                        'attendance': AttendanceSerializer(dup_att).data if dup_att else None,
+                    }, status=status.HTTP_400_BAD_REQUEST)
 
                 log_audit_event(
                     'ATTENDANCE_STUDENT_SCANNED_BY_TUTOR',
@@ -1220,21 +1234,35 @@ class AttendanceScanView(APIView):
             if user.role != 'student':
                 return Response({'error': 'This QR code is for students only.'}, status=status.HTTP_400_BAD_REQUEST)
 
-            if ApiAttendance.objects.filter(user=user, session=session).exists():
-                return Response({'error': f"{user.get_full_name()} is already marked PRESENT for this session."}, status=status.HTTP_400_BAD_REQUEST)
+            existing_att = ApiAttendance.objects.filter(user=user, date=today).first()
+            if existing_att:
+                existing_status = (existing_att.status or 'present').upper()
+                error_msg = (
+                    f"{user.get_full_name()} already has an {existing_status} attendance record for today. "
+                    f"Please ask your tutor to update it in View Attendance History."
+                    if existing_status != 'PRESENT'
+                    else f"{user.get_full_name()} is already marked PRESENT for today."
+                )
+                return Response({'error': error_msg}, status=status.HTTP_400_BAD_REQUEST)
 
             active_sy = SchoolYear.objects.filter(is_active=True).first()
-            attendance = ApiAttendance.objects.create(
-                user          = user,
-                role          = 'student',
-                date          = today,
-                time_in       = current_time,
-                status        = 'present',
-                tutor         = session.creator,
-                aral_activity = session.aral_activity,
-                session       = session,
-                school_year   = active_sy,
-            )
+            try:
+                attendance = ApiAttendance.objects.create(
+                    user          = user,
+                    role          = 'student',
+                    date          = today,
+                    time_in       = current_time,
+                    status        = 'present',
+                    tutor         = session.creator,
+                    aral_activity = session.aral_activity,
+                    session       = session,
+                    school_year   = active_sy,
+                )
+            except IntegrityError:
+                return Response(
+                    {'error': f"{user.get_full_name()} already has an attendance record for today."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
             log_audit_event(
                 'ATTENDANCE_QR_SCANNED',

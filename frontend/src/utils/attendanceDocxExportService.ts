@@ -581,9 +581,17 @@ export const exportAttendanceToDocx = async (data: AttendanceExportData): Promis
     allDays.forEach((day) => {
       const status = student.statusByDate[day.dateKey] || '';
       let markText = '';
+      let isMarkBold = false;
+      let cellMarkSize = markFontSize;
       const markColor = '0F172A';
       if (status === 'P' || status === 'present') {
         markText = '/';
+        isMarkBold = true;
+        cellMarkSize = markFontSize + 3;
+      } else if (status === 'A' || status === 'absent') {
+        markText = 'x';
+        isMarkBold = false;
+        cellMarkSize = Math.max(12, markFontSize - 2);
       }
 
       studentCells.push(
@@ -596,7 +604,7 @@ export const exportAttendanceToDocx = async (data: AttendanceExportData): Promis
             new Paragraph({
               alignment: AlignmentType.CENTER,
               spacing: { before: 0, after: 0, line: rowLineSpacing },
-              children: [new TextRun({ text: markText, font: 'Times New Roman', size: markFontSize, bold: true, color: markColor })],
+              children: [new TextRun({ text: markText, font: 'Times New Roman', size: cellMarkSize, bold: isMarkBold, color: markColor })],
             }),
           ],
         })

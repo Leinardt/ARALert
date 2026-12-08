@@ -2,8 +2,8 @@ import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import { userService } from '../../services/userService';
 import { academicService } from '../../services/academicService';
-import { computeStudentRiskRows, type StudentRiskRow } from '../../utils/analyticsHelpers';
-import { RISK_THRESHOLDS, getCompositeFormulaDescription, getRiskRangeDescriptions } from '../../config/academicConfig';
+import { computeStudentRiskRows, getRiskFactorText, type StudentRiskRow } from '../../utils/analyticsHelpers';
+import { getCompositeFormulaDescription, getRiskRangeDescriptions } from '../../config/academicConfig';
 import {
   Search,
   ArrowUpDown,
@@ -17,7 +17,7 @@ import {
   Info,
   X,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import type { Attendance, Grade, User } from '../../types';
 import { getRecentSchoolWeekdays, compareNamesByLastName, formatChartPeriodRange } from '../../utils/studentFormatters';
 import {
@@ -1532,8 +1532,8 @@ export const getScoreAvgCls = (score: number) => {
 
 const riskTierOrder: Record<string, number> = { High: 0, Moderate: 1, Medium: 1, Low: 2 };
 
-/** Show up to 2 decimal places but trim trailing zeros (100.00 → 100, 99.5 → 99.5) */
-const smartPct = (n: number): string => parseFloat(n.toFixed(2)).toString();
+/** Always format table percentages with 2 fixed decimal places so decimals align vertically */
+const smartPct = (n: number): string => (Number.isFinite(n) ? n.toFixed(2) : '0.00');
 
 const RiskRangeInfo: React.FC<{ range: string }> = ({ range }) => (
   <span className="group relative inline-flex">
@@ -1666,6 +1666,9 @@ const getAralBadge = (level?: string | null) => {
 
 export const TutorAnalytics: React.FC = () => {
   const { user } = useAuth();
+  const location = useLocation();
+  const performanceDetailsRef = useRef<HTMLDivElement>(null);
+  const hasScrolledToHashRef = useRef(false);
 
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -1674,6 +1677,23 @@ export const TutorAnalytics: React.FC = () => {
     const requestedTab = new URLSearchParams(window.location.search).get('tab');
     return requestedTab === 'overall' || requestedTab === 'attendance' || requestedTab === 'score' ? requestedTab : 'overall';
   });
+
+  useEffect(() => {
+    if (location.hash !== '#student-performance-details') {
+      hasScrolledToHashRef.current = false;
+      return;
+    }
+    if (activeAnalyticsTab !== 'overall') {
+      setActiveAnalyticsTab('overall');
+      return;
+    }
+    if (!isLoading && !hasScrolledToHashRef.current && performanceDetailsRef.current) {
+      hasScrolledToHashRef.current = true;
+      requestAnimationFrame(() => {
+        performanceDetailsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+  }, [location.hash, isLoading, activeAnalyticsTab]);
   const [attendanceFilter, setAttendanceFilter] = useState<TrendFilter>('week');
   const [scoreFilter, setScoreFilter] = useState<TrendFilter>('week');
   const [riskScope, setRiskScope] = useState<RiskScope>('all');
@@ -2150,12 +2170,12 @@ export const TutorAnalytics: React.FC = () => {
     if (currentField === field) setAscending(!ascending);
     else { setField(field); setAscending(true); }
   };
-  const SortHeader: React.FC<{ field: string; children: React.ReactNode; align?: string; className?: string; activeField?: string | null; ascending?: boolean; onSort?: (field: string) => void }> = ({ field, children, align = 'left', className = '', activeField = sortField, ascending = sortAsc, onSort = (value) => handleSort(value as OverallSortField) }) => (
+  const SortHeader: React.FC<{ field: string; children: React.ReactNode; align?: 'left' | 'center' | 'right'; className?: string; activeField?: string | null; ascending?: boolean; onSort?: (field: string) => void }> = ({ field, children, align = 'left', className = '', activeField = sortField, ascending = sortAsc, onSort = (value) => handleSort(value as OverallSortField) }) => (
     <th
       onClick={() => onSort(field)}
-      className={`sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-3 text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 cursor-pointer hover:text-gray-900 dark:hover:text-white transition-colors select-none text-${align} ${className}`.trim()}
+      className={`sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-3 text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 cursor-pointer hover:text-gray-900 dark:hover:text-white transition-colors select-none ${align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left'} ${className}`.trim()}
     >
-      <span className="inline-flex items-center gap-1">
+      <span className={`inline-flex items-center gap-1 ${align === 'right' ? 'justify-end' : align === 'center' ? 'justify-center' : ''}`}>
         {children}
         {activeField === field ? (
           ascending ? <ChevronUp className="w-3.5 h-3.5 text-gray-700 dark:text-slate-200" /> : <ChevronDown className="w-3.5 h-3.5 text-gray-700 dark:text-slate-200" />
@@ -2440,7 +2460,7 @@ export const TutorAnalytics: React.FC = () => {
               </section>
 
               {/* ── Student Performance Details Table ── */}
-              <div className="space-y-2">
+              <div id="student-performance-details" ref={performanceDetailsRef} className="space-y-2 scroll-mt-4">
                 <div className="flex items-center gap-2 px-1 text-xs text-gray-500" style={{ fontFamily: 'var(--font-body)' }}>
                   <RiskCalculationInfo />
                 </div>
@@ -2520,11 +2540,14 @@ export const TutorAnalytics: React.FC = () => {
                                   )}
                                 </span>
                               </th>
+                              <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] min-w-[165px] px-2.5 py-2 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-r border-gray-100 dark:border-[#1A1A1A] select-none">
+                                RISK FACTOR
+                              </th>
                               <th
                                 onClick={() => handleSort('compositeScore')}
-                                className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] min-w-[80px] px-2 py-2 text-center text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-r border-gray-100 dark:border-[#1A1A1A] cursor-pointer select-none"
+                                className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] min-w-[85px] px-2 py-2 text-right text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-r border-gray-100 dark:border-[#1A1A1A] cursor-pointer select-none"
                               >
-                                <span className="inline-flex items-center gap-1 justify-center">
+                                <span className="inline-flex items-center gap-1 justify-end">
                                   COMPOSITE
                                   {sortField === 'compositeScore' ? (
                                     sortAsc ? <ChevronUp className="w-3.5 h-3.5 text-gray-700 dark:text-slate-200" /> : <ChevronDown className="w-3.5 h-3.5 text-gray-700 dark:text-slate-200" />
@@ -2535,9 +2558,9 @@ export const TutorAnalytics: React.FC = () => {
                               </th>
                               <th
                                 onClick={() => handleSort('attendanceRate')}
-                                className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] min-w-[85px] px-2 py-2 text-center text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-r border-gray-100 dark:border-[#1A1A1A] cursor-pointer select-none"
+                                className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] min-w-[85px] px-2 py-2 text-right text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-r border-gray-100 dark:border-[#1A1A1A] cursor-pointer select-none"
                               >
-                                <span className="inline-flex items-center gap-1 justify-center">
+                                <span className="inline-flex items-center gap-1 justify-end">
                                   ATTENDANCE
                                   {sortField === 'attendanceRate' ? (
                                     sortAsc ? <ChevronUp className="w-3.5 h-3.5 text-gray-700 dark:text-slate-200" /> : <ChevronDown className="w-3.5 h-3.5 text-gray-700 dark:text-slate-200" />
@@ -2548,9 +2571,9 @@ export const TutorAnalytics: React.FC = () => {
                               </th>
                               <th
                                 onClick={() => handleSort('scoreAvg')}
-                                className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] min-w-[80px] px-2 py-2 text-center text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-r border-gray-100 dark:border-[#1A1A1A] cursor-pointer select-none"
+                                className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] min-w-[85px] px-2 py-2 text-right text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-r border-gray-100 dark:border-[#1A1A1A] cursor-pointer select-none"
                               >
-                                <span className="inline-flex items-center gap-1 justify-center">
+                                <span className="inline-flex items-center gap-1 justify-end">
                                   SCORE AVG
                                   {sortField === 'scoreAvg' ? (
                                     sortAsc ? <ChevronUp className="w-3.5 h-3.5 text-gray-700 dark:text-slate-200" /> : <ChevronDown className="w-3.5 h-3.5 text-gray-700 dark:text-slate-200" />
@@ -2580,29 +2603,37 @@ export const TutorAnalytics: React.FC = () => {
                                     {row.riskTier}
                                   </span>
                                 </td>
-                                <td className="px-2 py-2 text-center border-b border-r border-gray-100 dark:border-[#1A1A1A]">
-                                  <span className={`text-xs ${getCompositeScoreCls(row.riskTier)}`}>
+                                <td className="px-2.5 py-2 text-left border-b border-r border-gray-100 dark:border-[#1A1A1A]">
+                                  <span
+                                    className={`inline-flex items-center rounded px-2 py-1 text-[10px] font-medium leading-snug border ${
+                                      row.riskTier === 'High'
+                                        ? 'bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-200'
+                                        : row.riskTier === 'Moderate' || row.riskTier === 'Medium'
+                                          ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/30 dark:border-amber-900/40 dark:text-amber-200'
+                                          : 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/30 dark:border-emerald-900/40 dark:text-emerald-200'
+                                    }`}
+                                  >
+                                    {getRiskFactorText(row)}
+                                  </span>
+                                </td>
+                                <td className="px-2 py-2 text-right tabular-nums border-b border-r border-gray-100 dark:border-[#1A1A1A]">
+                                  <span className={`text-xs tabular-nums ${getCompositeScoreCls(row.riskTier)}`}>
                                     {smartPct(row.compositeScore)}%
                                   </span>
                                 </td>
-                                <td className="px-2 py-2 text-center border-b border-r border-gray-100 dark:border-[#1A1A1A]">
-                                  <span className={`text-xs ${getAttendanceRateCls(row.attendanceRate)}`}>
+                                <td className="px-2 py-2 text-right tabular-nums border-b border-r border-gray-100 dark:border-[#1A1A1A]">
+                                  <span className={`text-xs tabular-nums ${getAttendanceRateCls(row.attendanceRate)}`}>
                                     {smartPct(row.attendanceRate)}%
                                   </span>
                                 </td>
-                                <td className="px-2 py-2 text-center border-b border-r border-gray-100 dark:border-[#1A1A1A]">
-                                  <span className={`text-xs ${getScoreAvgCls(row.scoreAvg)}`}>
+                                <td className="px-2 py-2 text-right tabular-nums border-b border-r border-gray-100 dark:border-[#1A1A1A]">
+                                  <span className={`text-xs tabular-nums ${getScoreAvgCls(row.scoreAvg)}`}>
                                     {smartPct(row.scoreAvg)}%
                                   </span>
                                 </td>
                                 <td className="px-2.5 py-2 text-left border-b border-gray-100 dark:border-[#1A1A1A]">
                                   {row.riskTier === 'High' ? (
                                     <div className="flex flex-wrap items-center gap-1.5">
-                                      {row.compositeScore >= RISK_THRESHOLDS.moderateMinComposite && row.attendanceRate <= RISK_THRESHOLDS.highAttendanceGate && (
-                                        <span className="inline-flex items-center rounded bg-rose-50 px-2 py-1 text-[10px] font-medium text-rose-800 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-200 leading-snug">
-                                          Despite current composite rating, student is marked high risk due to the attendance rate being {RISK_THRESHOLDS.highAttendanceGate}% or less.
-                                        </span>
-                                      )}
                                       {row.neededPresentAttendance > 0 && (
                                         <span className="inline-flex items-center rounded bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-300 uppercase tracking-tight">
                                           Need +{row.neededPresentAttendance} more Present records to improve risk level
@@ -2651,19 +2682,20 @@ export const TutorAnalytics: React.FC = () => {
 
                       {/* Desktop View (>= 768px): Original full table */}
                       <div className="hidden md:block overflow-x-auto mobile-scroll-table -mx-1 sm:mx-0 px-1 sm:px-0">
-                        <table className="min-w-[900px] divide-y divide-gray-100 dark:divide-[#1A1A1A] text-sm font-normal w-full" style={{ fontFamily: "'Poppins', -apple-system, BlinkMacSystemFont, sans-serif" }}>
+                        <table className="min-w-[1050px] divide-y divide-gray-100 dark:divide-[#1A1A1A] text-sm font-normal w-full" style={{ fontFamily: "'Poppins', -apple-system, BlinkMacSystemFont, sans-serif" }}>
                         <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] shadow-xs">
                           <tr className="divide-x divide-gray-100 dark:divide-[#1A1A1A] bg-gray-50 dark:bg-[#111111]">
-                            <SortHeader field="student" className="w-[24%] min-w-[220px]">Student</SortHeader>
+                            <SortHeader field="student" className="w-[20%] min-w-[200px]">Student</SortHeader>
                             {hasMultipleOverallAralLevels ? (
                               <SortHeader field="aralLevel">ARAL Level</SortHeader>
                             ) : (
                               <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 select-none">ARAL Level</th>
                             )}
-                            <SortHeader field="attendanceRate">Average Attendance Rate</SortHeader>
-                            <SortHeader field="scoreAvg">Average Score Rate</SortHeader>
-                            <SortHeader field="compositeScore">COMPOSITE RATING</SortHeader>
+                            <SortHeader field="attendanceRate" align="right">Average Attendance Rate</SortHeader>
+                            <SortHeader field="scoreAvg" align="right">Average Score Rate</SortHeader>
+                            <SortHeader field="compositeScore" align="right">COMPOSITE RATING</SortHeader>
                             <SortHeader field="riskTier">Risk Level</SortHeader>
+                            <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 min-w-[190px]">RISK FACTOR</th>
                             <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300">RISK LEVEL REMARKS</th>
                           </tr>
                         </thead>
@@ -2676,18 +2708,18 @@ export const TutorAnalytics: React.FC = () => {
                                 </div>
                               </td>
                               <td className="px-4 py-3 align-middle">{getAralBadge(row.student.aral_level)}</td>
-                              <td className="px-4 py-3 align-middle">
-                                <span className={`text-xs ${getAttendanceRateCls(row.attendanceRate)}`}>
+                              <td className="px-4 py-3 align-middle text-right tabular-nums whitespace-nowrap">
+                                <span className={`text-xs tabular-nums ${getAttendanceRateCls(row.attendanceRate)}`}>
                                   {smartPct(row.attendanceRate)}%
                                 </span>
                               </td>
-                              <td className="px-4 py-3 align-middle">
-                                <span className={`text-xs ${getScoreAvgCls(row.scoreAvg)}`}>
+                              <td className="px-4 py-3 align-middle text-right tabular-nums whitespace-nowrap">
+                                <span className={`text-xs tabular-nums ${getScoreAvgCls(row.scoreAvg)}`}>
                                   {smartPct(row.scoreAvg)}%
                                 </span>
                               </td>
-                              <td className="px-4 py-3 align-middle">
-                                <span className={`text-xs ${getCompositeScoreCls(row.riskTier)}`}>
+                              <td className="px-4 py-3 align-middle text-right tabular-nums whitespace-nowrap">
+                                <span className={`text-xs tabular-nums ${getCompositeScoreCls(row.riskTier)}`}>
                                   {smartPct(row.compositeScore)}%
                                 </span>
                               </td>
@@ -2697,13 +2729,21 @@ export const TutorAnalytics: React.FC = () => {
                                 </span>
                               </td>
                               <td className="px-4 py-3 align-middle">
+                                <span
+                                  className={`inline-flex items-center rounded px-2.5 py-1 text-[10.5px] font-medium leading-snug border ${
+                                    row.riskTier === 'High'
+                                      ? 'bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-200'
+                                      : row.riskTier === 'Moderate' || row.riskTier === 'Medium'
+                                        ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/30 dark:border-amber-900/40 dark:text-amber-200'
+                                        : 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/30 dark:border-emerald-900/40 dark:text-emerald-200'
+                                  }`}
+                                >
+                                  {getRiskFactorText(row)}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3 align-middle">
                                 {row.riskTier === 'High' ? (
                                   <div className="flex flex-wrap items-center gap-1.5">
-                                    {row.compositeScore >= RISK_THRESHOLDS.moderateMinComposite && row.attendanceRate <= RISK_THRESHOLDS.highAttendanceGate && (
-                                      <span className="inline-flex items-center rounded bg-rose-50 px-2.5 py-1 text-[10.5px] font-medium text-rose-800 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-200 leading-snug">
-                                        Despite current composite rating, student is marked high risk due to the attendance rate being {RISK_THRESHOLDS.highAttendanceGate}% or less.
-                                      </span>
-                                    )}
                                     {row.neededPresentAttendance > 0 && (
                                       <span className="inline-flex items-center rounded bg-rose-50 px-2 py-0.5 text-[10.5px] font-bold text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-300 uppercase tracking-tight">
                                         Need +{row.neededPresentAttendance} more Present records to improve risk level
@@ -2915,9 +2955,9 @@ export const TutorAnalytics: React.FC = () => {
                           )}
                           <th
                             onClick={() => handleDetailSort('present' as AttendanceDetailSortField, attendanceSortField, setAttendanceSortField, setAttendanceSortAsc, attendanceSortAsc)}
-                            className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] min-w-[65px] px-2 py-2 text-center text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-r border-gray-100 dark:border-[#1A1A1A] cursor-pointer select-none"
+                            className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] min-w-[65px] px-2 py-2 text-right text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-r border-gray-100 dark:border-[#1A1A1A] cursor-pointer select-none"
                           >
-                            <span className="inline-flex items-center gap-1 justify-center">
+                            <span className="inline-flex items-center gap-1 justify-end">
                               PRESENT
                               {attendanceSortField === 'present' ? (
                                 attendanceSortAsc ? <ChevronUp className="w-3.5 h-3.5 text-gray-700 dark:text-slate-200" /> : <ChevronDown className="w-3.5 h-3.5 text-gray-700 dark:text-slate-200" />
@@ -2928,9 +2968,9 @@ export const TutorAnalytics: React.FC = () => {
                           </th>
                           <th
                             onClick={() => handleDetailSort('absent' as AttendanceDetailSortField, attendanceSortField, setAttendanceSortField, setAttendanceSortAsc, attendanceSortAsc)}
-                            className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] min-w-[65px] px-2 py-2 text-center text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-r border-gray-100 dark:border-[#1A1A1A] cursor-pointer select-none"
+                            className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] min-w-[65px] px-2 py-2 text-right text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-r border-gray-100 dark:border-[#1A1A1A] cursor-pointer select-none"
                           >
-                            <span className="inline-flex items-center gap-1 justify-center">
+                            <span className="inline-flex items-center gap-1 justify-end">
                               ABSENT
                               {attendanceSortField === 'absent' ? (
                                 attendanceSortAsc ? <ChevronUp className="w-3.5 h-3.5 text-gray-700 dark:text-slate-200" /> : <ChevronDown className="w-3.5 h-3.5 text-gray-700 dark:text-slate-200" />
@@ -2941,9 +2981,9 @@ export const TutorAnalytics: React.FC = () => {
                           </th>
                           <th
                             onClick={() => handleDetailSort('attendanceAverage' as AttendanceDetailSortField, attendanceSortField, setAttendanceSortField, setAttendanceSortAsc, attendanceSortAsc)}
-                            className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] min-w-[90px] px-2 py-2 text-center text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-gray-100 dark:border-[#1A1A1A] cursor-pointer select-none"
+                            className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] min-w-[90px] px-2 py-2 text-right text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-gray-100 dark:border-[#1A1A1A] cursor-pointer select-none"
                           >
-                            <span className="inline-flex items-center gap-1 justify-center">
+                            <span className="inline-flex items-center gap-1 justify-end">
                               AVG RATE
                               {attendanceSortField === 'attendanceAverage' ? (
                                 attendanceSortAsc ? <ChevronUp className="w-3.5 h-3.5 text-gray-700 dark:text-slate-200" /> : <ChevronDown className="w-3.5 h-3.5 text-gray-700 dark:text-slate-200" />
@@ -2972,14 +3012,14 @@ export const TutorAnalytics: React.FC = () => {
                               <td className="px-2 py-2 text-center border-b border-r border-gray-100 dark:border-[#1A1A1A]">
                                 {getAralBadge(row.student.aral_level)}
                               </td>
-                              <td className="px-2 py-2 text-center font-mono font-bold text-emerald-600 dark:text-emerald-400 text-xs border-b border-r border-gray-100 dark:border-[#1A1A1A]">
+                              <td className="px-2 py-2 text-right tabular-nums font-mono font-bold text-emerald-600 dark:text-emerald-400 text-xs border-b border-r border-gray-100 dark:border-[#1A1A1A]">
                                 {row.present}
                               </td>
-                              <td className="px-2 py-2 text-center font-mono font-bold text-rose-600 dark:text-rose-400 text-xs border-b border-r border-gray-100 dark:border-[#1A1A1A]">
+                              <td className="px-2 py-2 text-right tabular-nums font-mono font-bold text-rose-600 dark:text-rose-400 text-xs border-b border-r border-gray-100 dark:border-[#1A1A1A]">
                                 {row.absent}
                               </td>
-                              <td className="px-2 py-2 text-center border-b border-gray-100 dark:border-[#1A1A1A]">
-                                <span className={`text-xs ${getAttendanceRateCls(row.attendanceAverage)}`}>
+                              <td className="px-2 py-2 text-right tabular-nums border-b border-gray-100 dark:border-[#1A1A1A]">
+                                <span className={`text-xs tabular-nums ${getAttendanceRateCls(row.attendanceAverage)}`}>
                                   {smartPct(row.attendanceAverage)}%
                                 </span>
                               </td>
@@ -3001,12 +3041,12 @@ export const TutorAnalytics: React.FC = () => {
                           ) : (
                             <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-3 text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 select-none text-left">ARAL Level</th>
                           )}
-                          <SortHeader field="present" activeField={attendanceSortField} ascending={attendanceSortAsc} onSort={(field) => handleDetailSort(field as AttendanceDetailSortField, attendanceSortField, setAttendanceSortField, setAttendanceSortAsc, attendanceSortAsc)}>Total Present</SortHeader>
-                          <SortHeader field="absent" activeField={attendanceSortField} ascending={attendanceSortAsc} onSort={(field) => handleDetailSort(field as AttendanceDetailSortField, attendanceSortField, setAttendanceSortField, setAttendanceSortAsc, attendanceSortAsc)}>Total Absent</SortHeader>
-                          <SortHeader field="attendanceAverage" activeField={attendanceSortField} ascending={attendanceSortAsc} onSort={(field) => handleDetailSort(field as AttendanceDetailSortField, attendanceSortField, setAttendanceSortField, setAttendanceSortAsc, attendanceSortAsc)}>Average Attendance Rate</SortHeader>
+                          <SortHeader field="present" align="right" activeField={attendanceSortField} ascending={attendanceSortAsc} onSort={(field) => handleDetailSort(field as AttendanceDetailSortField, attendanceSortField, setAttendanceSortField, setAttendanceSortAsc, attendanceSortAsc)}>Total Present</SortHeader>
+                          <SortHeader field="absent" align="right" activeField={attendanceSortField} ascending={attendanceSortAsc} onSort={(field) => handleDetailSort(field as AttendanceDetailSortField, attendanceSortField, setAttendanceSortField, setAttendanceSortAsc, attendanceSortAsc)}>Total Absent</SortHeader>
+                          <SortHeader field="attendanceAverage" align="right" activeField={attendanceSortField} ascending={attendanceSortAsc} onSort={(field) => handleDetailSort(field as AttendanceDetailSortField, attendanceSortField, setAttendanceSortField, setAttendanceSortAsc, attendanceSortAsc)}>Average Attendance Rate</SortHeader>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A] bg-white dark:bg-[#0A0A0A]">{attendanceDetails.length === 0 ? <tr><td colSpan={5} className="px-4 py-10 text-center text-xs text-gray-400">No students found</td></tr> : attendanceDetails.map((row, idx) => <tr key={`${row.student.id}-${idx}`} className="divide-x divide-gray-100 dark:divide-[#1A1A1A] transition-colors hover:bg-gray-50/80 dark:hover:bg-white/5"><td className="px-4 py-3 font-bold text-gray-900 dark:text-slate-100 text-xs sm:text-[13px] tracking-tight">{row.student.full_name}</td><td className="px-4 py-3">{getAralBadge(row.student.aral_level)}</td><td className="px-4 py-3 font-mono font-bold text-emerald-600 dark:text-emerald-400 text-xs">{row.present}</td><td className="px-4 py-3 font-mono font-bold text-rose-600 dark:text-rose-400 text-xs">{row.absent}</td><td className="px-4 py-3 font-normal"><span className={`text-xs ${getAttendanceRateCls(row.attendanceAverage)}`}>{smartPct(row.attendanceAverage)}%</span></td></tr>)}</tbody>
+                      <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A] bg-white dark:bg-[#0A0A0A]">{attendanceDetails.length === 0 ? <tr><td colSpan={5} className="px-4 py-10 text-center text-xs text-gray-400">No students found</td></tr> : attendanceDetails.map((row, idx) => <tr key={`${row.student.id}-${idx}`} className="divide-x divide-gray-100 dark:divide-[#1A1A1A] transition-colors hover:bg-gray-50/80 dark:hover:bg-white/5"><td className="px-4 py-3 font-bold text-gray-900 dark:text-slate-100 text-xs sm:text-[13px] tracking-tight">{row.student.full_name}</td><td className="px-4 py-3">{getAralBadge(row.student.aral_level)}</td><td className="px-4 py-3 text-right tabular-nums font-mono font-bold text-emerald-600 dark:text-emerald-400 text-xs">{row.present}</td><td className="px-4 py-3 text-right tabular-nums font-mono font-bold text-rose-600 dark:text-rose-400 text-xs">{row.absent}</td><td className="px-4 py-3 text-right tabular-nums font-normal"><span className={`text-xs tabular-nums ${getAttendanceRateCls(row.attendanceAverage)}`}>{smartPct(row.attendanceAverage)}%</span></td></tr>)}</tbody>
                     </table>
                   </div>
                 </div>
@@ -3024,7 +3064,7 @@ export const TutorAnalytics: React.FC = () => {
                   <div className="min-w-0">
                     <p className="text-[10.5px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Passed Today</p>
                     <p className="text-2xl sm:text-3xl font-black text-emerald-900 dark:text-emerald-100 tracking-tight mt-0.5"><AnimatedCounter value={scoreSummary.passed} /></p>
-                    <p className="mt-0.5 text-[11px] font-medium text-gray-500 dark:text-slate-400">Assessments scored ≥ 70% today</p>
+                    <p className="mt-0.5 text-[11px] font-medium text-gray-500 dark:text-slate-400">Assessments scored 70% or greater today</p>
                   </div>
                 </div>
                 <div className="rounded-md border border-rose-500 dark:border-rose-500 bg-white p-4 min-h-[100px] flex items-center gap-3.5 dark:bg-[#0A0A0A] shadow-sm">
@@ -3032,7 +3072,7 @@ export const TutorAnalytics: React.FC = () => {
                   <div className="min-w-0">
                     <p className="text-[10.5px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">Failed Today</p>
                     <p className="text-2xl sm:text-3xl font-black text-rose-900 dark:text-rose-100 tracking-tight mt-0.5"><AnimatedCounter value={scoreSummary.failed} /></p>
-                    <p className="mt-0.5 text-[11px] font-medium text-gray-500 dark:text-slate-400">Assessments scored ≤ 69% today</p>
+                    <p className="mt-0.5 text-[11px] font-medium text-gray-500 dark:text-slate-400">Assessments scored less than 70% today</p>
                   </div>
                 </div>
                 <div className="rounded-md border border-gray-200 bg-white p-4 min-h-[100px] flex flex-col justify-center dark:border-[#1A1A1A] dark:bg-[#0A0A0A] shadow-sm">
@@ -3211,9 +3251,9 @@ export const TutorAnalytics: React.FC = () => {
                           </th>
                           <th
                             onClick={() => handleDetailSort('passed' as ScoreDetailSortField, scoreSortField, setScoreSortField, setScoreSortAsc, scoreSortAsc)}
-                            className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] min-w-[65px] px-2 py-2 text-center text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-r border-gray-100 dark:border-[#1A1A1A] cursor-pointer select-none"
+                            className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] min-w-[65px] px-2 py-2 text-right text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-r border-gray-100 dark:border-[#1A1A1A] cursor-pointer select-none"
                           >
-                            <span className="inline-flex items-center gap-1 justify-center">
+                            <span className="inline-flex items-center gap-1 justify-end">
                               PASSED
                               {scoreSortField === 'passed' ? (
                                 scoreSortAsc ? <ChevronUp className="w-3.5 h-3.5 text-gray-700 dark:text-slate-200" /> : <ChevronDown className="w-3.5 h-3.5 text-gray-700 dark:text-slate-200" />
@@ -3224,9 +3264,9 @@ export const TutorAnalytics: React.FC = () => {
                           </th>
                           <th
                             onClick={() => handleDetailSort('failed' as ScoreDetailSortField, scoreSortField, setScoreSortField, setScoreSortAsc, scoreSortAsc)}
-                            className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] min-w-[65px] px-2 py-2 text-center text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-r border-gray-100 dark:border-[#1A1A1A] cursor-pointer select-none"
+                            className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] min-w-[65px] px-2 py-2 text-right text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-r border-gray-100 dark:border-[#1A1A1A] cursor-pointer select-none"
                           >
-                            <span className="inline-flex items-center gap-1 justify-center">
+                            <span className="inline-flex items-center gap-1 justify-end">
                               FAILED
                               {scoreSortField === 'failed' ? (
                                 scoreSortAsc ? <ChevronUp className="w-3.5 h-3.5 text-gray-700 dark:text-slate-200" /> : <ChevronDown className="w-3.5 h-3.5 text-gray-700 dark:text-slate-200" />
@@ -3237,9 +3277,9 @@ export const TutorAnalytics: React.FC = () => {
                           </th>
                           <th
                             onClick={() => handleDetailSort('scoreAverage' as ScoreDetailSortField, scoreSortField, setScoreSortField, setScoreSortAsc, scoreSortAsc)}
-                            className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] min-w-[90px] px-2 py-2 text-center text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-gray-100 dark:border-[#1A1A1A] cursor-pointer select-none"
+                            className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] min-w-[90px] px-2 py-2 text-right text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-gray-100 dark:border-[#1A1A1A] cursor-pointer select-none"
                           >
-                            <span className="inline-flex items-center gap-1 justify-center">
+                            <span className="inline-flex items-center gap-1 justify-end">
                               SCORE AVG
                               {scoreSortField === 'scoreAverage' ? (
                                 scoreSortAsc ? <ChevronUp className="w-3.5 h-3.5 text-gray-700 dark:text-slate-200" /> : <ChevronDown className="w-3.5 h-3.5 text-gray-700 dark:text-slate-200" />
@@ -3273,14 +3313,14 @@ export const TutorAnalytics: React.FC = () => {
                                   {row.description}
                                 </span>
                               </td>
-                              <td className="px-2 py-2 text-center font-mono font-bold text-emerald-600 dark:text-emerald-400 text-xs border-b border-r border-gray-100 dark:border-[#1A1A1A]">
+                              <td className="px-2 py-2 text-right tabular-nums font-mono font-bold text-emerald-600 dark:text-emerald-400 text-xs border-b border-r border-gray-100 dark:border-[#1A1A1A]">
                                 {row.passed}
                               </td>
-                              <td className="px-2 py-2 text-center font-mono font-bold text-rose-600 dark:text-rose-400 text-xs border-b border-r border-gray-100 dark:border-[#1A1A1A]">
+                              <td className="px-2 py-2 text-right tabular-nums font-mono font-bold text-rose-600 dark:text-rose-400 text-xs border-b border-r border-gray-100 dark:border-[#1A1A1A]">
                                 {row.failed}
                               </td>
-                              <td className="px-2 py-2 text-center border-b border-gray-100 dark:border-[#1A1A1A]">
-                                <span className={`text-xs ${getScoreAvgCls(row.scoreAverage)}`}>
+                              <td className="px-2 py-2 text-right tabular-nums border-b border-gray-100 dark:border-[#1A1A1A]">
+                                <span className={`text-xs tabular-nums ${getScoreAvgCls(row.scoreAverage)}`}>
                                   {smartPct(row.scoreAverage)}%
                                 </span>
                               </td>
@@ -3303,12 +3343,12 @@ export const TutorAnalytics: React.FC = () => {
                             <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-3 text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 select-none text-left">ARAL Level</th>
                           )}
                           <SortHeader field="description" activeField={scoreSortField} ascending={scoreSortAsc} onSort={(field) => handleDetailSort(field as ScoreDetailSortField, scoreSortField, setScoreSortField, setScoreSortAsc, scoreSortAsc)}>DESCRIPTION</SortHeader>
-                          <SortHeader field="passed" activeField={scoreSortField} ascending={scoreSortAsc} onSort={(field) => handleDetailSort(field as ScoreDetailSortField, scoreSortField, setScoreSortField, setScoreSortAsc, scoreSortAsc)}>Total Passed</SortHeader>
-                          <SortHeader field="failed" activeField={scoreSortField} ascending={scoreSortAsc} onSort={(field) => handleDetailSort(field as ScoreDetailSortField, scoreSortField, setScoreSortField, setScoreSortAsc, scoreSortAsc)}>Total Failed</SortHeader>
-                          <SortHeader field="scoreAverage" activeField={scoreSortField} ascending={scoreSortAsc} onSort={(field) => handleDetailSort(field as ScoreDetailSortField, scoreSortField, setScoreSortField, setScoreSortAsc, scoreSortAsc)}>Average Score Rate</SortHeader>
+                          <SortHeader field="passed" align="right" activeField={scoreSortField} ascending={scoreSortAsc} onSort={(field) => handleDetailSort(field as ScoreDetailSortField, scoreSortField, setScoreSortField, setScoreSortAsc, scoreSortAsc)}>Total Passed</SortHeader>
+                          <SortHeader field="failed" align="right" activeField={scoreSortField} ascending={scoreSortAsc} onSort={(field) => handleDetailSort(field as ScoreDetailSortField, scoreSortField, setScoreSortField, setScoreSortAsc, scoreSortAsc)}>Total Failed</SortHeader>
+                          <SortHeader field="scoreAverage" align="right" activeField={scoreSortField} ascending={scoreSortAsc} onSort={(field) => handleDetailSort(field as ScoreDetailSortField, scoreSortField, setScoreSortField, setScoreSortAsc, scoreSortAsc)}>Average Score Rate</SortHeader>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A] bg-white dark:bg-[#0A0A0A]">{scoreDetails.length === 0 ? <tr><td colSpan={6} className="px-4 py-10 text-center text-xs text-gray-400">No students found</td></tr> : scoreDetails.map((row, idx) => <tr key={`${row.student.id}-${row.description}-${idx}`} className="divide-x divide-gray-100 dark:divide-[#1A1A1A] transition-colors hover:bg-gray-50/80 dark:hover:bg-white/5"><td className="px-4 py-3 font-bold text-gray-900 dark:text-slate-100 text-xs sm:text-[13px] tracking-tight">{row.student.full_name}</td><td className="px-4 py-3">{getAralBadge(row.student.aral_level)}</td><td className="px-4 py-3 text-left"><span className="text-xs font-semibold text-gray-700 dark:text-slate-300">{row.description}</span></td><td className="px-4 py-3 font-mono font-bold text-emerald-600 dark:text-emerald-400 text-xs">{row.passed}</td><td className="px-4 py-3 font-mono font-bold text-rose-600 dark:text-rose-400 text-xs">{row.failed}</td><td className="px-4 py-3 font-normal"><span className={`text-xs ${getScoreAvgCls(row.scoreAverage)}`}>{smartPct(row.scoreAverage)}%</span></td></tr>)}</tbody>
+                      <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A] bg-white dark:bg-[#0A0A0A]">{scoreDetails.length === 0 ? <tr><td colSpan={6} className="px-4 py-10 text-center text-xs text-gray-400">No students found</td></tr> : scoreDetails.map((row, idx) => <tr key={`${row.student.id}-${row.description}-${idx}`} className="divide-x divide-gray-100 dark:divide-[#1A1A1A] transition-colors hover:bg-gray-50/80 dark:hover:bg-white/5"><td className="px-4 py-3 font-bold text-gray-900 dark:text-slate-100 text-xs sm:text-[13px] tracking-tight">{row.student.full_name}</td><td className="px-4 py-3">{getAralBadge(row.student.aral_level)}</td><td className="px-4 py-3 text-left"><span className="text-xs font-semibold text-gray-700 dark:text-slate-300">{row.description}</span></td><td className="px-4 py-3 text-right tabular-nums font-mono font-bold text-emerald-600 dark:text-emerald-400 text-xs">{row.passed}</td><td className="px-4 py-3 text-right tabular-nums font-mono font-bold text-rose-600 dark:text-rose-400 text-xs">{row.failed}</td><td className="px-4 py-3 text-right tabular-nums font-normal"><span className={`text-xs tabular-nums ${getScoreAvgCls(row.scoreAverage)}`}>{smartPct(row.scoreAverage)}%</span></td></tr>)}</tbody>
                     </table>
                   </div>
                 </div>

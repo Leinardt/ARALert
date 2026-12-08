@@ -2750,7 +2750,7 @@ export const PrincipalAnalytics: React.FC = () => {
                   <AnimatedCounter value={scoreSummary.passed} />
                 </p>
                 <p className="mt-0.5 text-[11px] font-normal text-gray-500 dark:text-slate-400">
-                  Assessments scored ≥ 70% {scoreSummary.periodLabel.toLowerCase()}
+                  Assessments scored 70% or greater {scoreSummary.periodLabel.toLowerCase()}
                 </p>
               </div>
             </div>
@@ -2764,7 +2764,7 @@ export const PrincipalAnalytics: React.FC = () => {
                   <AnimatedCounter value={scoreSummary.failed} />
                 </p>
                 <p className="mt-0.5 text-[11px] font-normal text-gray-500 dark:text-slate-400">
-                  Assessments scored ≤ 69% {scoreSummary.periodLabel.toLowerCase()}
+                  Assessments scored less than 70% {scoreSummary.periodLabel.toLowerCase()}
                 </p>
               </div>
             </div>

@@ -1329,8 +1329,8 @@ export const TutorArchive: React.FC = () => {
                                 <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] min-w-[130px] px-2.5 py-2 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-r border-gray-100 dark:border-[#1A1A1A]">
                                   <SortableHeader label="DESCRIPTION" field="activityTitle" currentField={scoreSortField} direction={scoreSortDir} onSort={handleToggleScoreSort} />
                                 </th>
-                                <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] min-w-[90px] px-2 py-2 text-center text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-r border-gray-100 dark:border-[#1A1A1A]">
-                                  <SortableHeader label="SCORE" field="score" currentField={scoreSortField} direction={scoreSortDir} onSort={handleToggleScoreSort} align="center" />
+                                <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] min-w-[90px] px-2 py-2 text-right text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-r border-gray-100 dark:border-[#1A1A1A]">
+                                  <SortableHeader label="SCORE" field="score" currentField={scoreSortField} direction={scoreSortDir} onSort={handleToggleScoreSort} align="right" />
                                 </th>
                                 <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] min-w-[85px] px-2 py-2 text-center text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-r border-gray-100 dark:border-[#1A1A1A]">
                                   <SortableHeader label="REMARK" field="remarks" currentField={scoreSortField} direction={scoreSortDir} onSort={handleToggleScoreSort} align="center" />
@@ -1359,7 +1359,7 @@ export const TutorArchive: React.FC = () => {
                                       {row.activityTitle}
                                     </span>
                                   </td>
-                                  <td className="px-2 py-2.5 text-center font-mono font-bold text-gray-900 dark:text-slate-100 whitespace-nowrap text-xs border-b border-r border-gray-100 dark:border-[#1A1A1A]">
+                                  <td className="px-2 py-2.5 text-right tabular-nums font-mono font-bold text-gray-900 dark:text-slate-100 whitespace-nowrap text-xs border-b border-r border-gray-100 dark:border-[#1A1A1A]">
                                     {row.scoreDisplay}
                                   </td>
                                   <td className="px-2 py-2.5 text-center whitespace-nowrap text-xs border-b border-r border-gray-100 dark:border-[#1A1A1A]">
@@ -1407,8 +1407,8 @@ export const TutorArchive: React.FC = () => {
                                 <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-left whitespace-nowrap">
                                   <SortableHeader label="DESCRIPTION" field="activityTitle" currentField={scoreSortField} direction={scoreSortDir} onSort={handleToggleScoreSort} />
                                 </th>
-                                <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-3 py-2.5 text-center whitespace-nowrap">
-                                  <SortableHeader label="SCORE" field="score" currentField={scoreSortField} direction={scoreSortDir} onSort={handleToggleScoreSort} align="center" />
+                                <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-3 py-2.5 text-right whitespace-nowrap">
+                                  <SortableHeader label="SCORE" field="score" currentField={scoreSortField} direction={scoreSortDir} onSort={handleToggleScoreSort} align="right" />
                                 </th>
                                 <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-3 py-2.5 text-center whitespace-nowrap">
                                   <SortableHeader label="REMARK" field="remarks" currentField={scoreSortField} direction={scoreSortDir} onSort={handleToggleScoreSort} align="center" />
@@ -1438,7 +1438,7 @@ export const TutorArchive: React.FC = () => {
                                       </span>
                                     )}
                                   </td>
-                                  <td className="px-3 py-2.5 text-center font-mono font-bold text-gray-900 dark:text-slate-100 text-xs whitespace-nowrap">
+                                  <td className="px-3 py-2.5 text-right tabular-nums font-mono font-bold text-gray-900 dark:text-slate-100 text-xs whitespace-nowrap">
                                     {row.scoreDisplay}
                                   </td>
                                   <td className="px-3 py-2.5 text-center whitespace-nowrap">
