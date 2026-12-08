@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
+import { authService } from '../../services/authService';
 import { academicService } from '../../services/academicService';
 import { computeStudentRiskRows, getRiskFactorText, type StudentRiskRow } from '../../utils/analyticsHelpers';
 import { isNotTakenGrade, getCompositeFormulaDescription, getRiskRangeDescriptions } from '../../config/academicConfig';
@@ -860,6 +861,7 @@ export const StudentAnalytics: React.FC = () => {
   const [trendPage, setTrendPage] = useState<number>(0);
   const [grades, setGrades] = useState<Grade[]>([]);
   const [attendanceLogs, setAttendanceLogs] = useState<Attendance[]>([]);
+  const [liveCustomRemark, setLiveCustomRemark] = useState<string>(user?.custom_risk_remark || '');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -882,9 +884,10 @@ export const StudentAnalytics: React.FC = () => {
     setIsLoading(true);
     setError(null);
     try {
-      const [gradesData, attData] = await Promise.all([
+      const [gradesData, attData, freshProfile] = await Promise.all([
         academicService.getGrades({ student_id: String(user.id) }),
         academicService.getAttendanceHistory({ user_id: user.id }),
+        authService.getProfile().catch(() => null),
       ]);
 
       const myGrades = Array.isArray(gradesData)
@@ -896,6 +899,7 @@ export const StudentAnalytics: React.FC = () => {
 
       setGrades(myGrades);
       setAttendanceLogs(myAtt);
+      setLiveCustomRemark(freshProfile?.custom_risk_remark ?? user.custom_risk_remark ?? '');
     } catch (err: any) {
       console.error('Failed to load student analytics:', err);
       setError(err?.response?.data?.detail || 'Failed to load student analytics data.');
@@ -1253,7 +1257,7 @@ export const StudentAnalytics: React.FC = () => {
                     <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-right text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-500">COMPOSITE RATING</th>
                     <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-500">RISK LEVEL</th>
                     <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-500 min-w-[190px]">RISK FACTOR</th>
-                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-500">RISK LEVEL REMARKS</th>
+                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-500 min-w-[240px]">RISK LEVEL REMARKS</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A] bg-white dark:bg-[#111111]">
@@ -1299,47 +1303,55 @@ export const StudentAnalytics: React.FC = () => {
                         </span>
                       </td>
                       <td className="px-4 py-3 align-middle">
-                        {row.riskTier === 'High' ? (
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {row.neededPresentAttendance > 0 && (
-                              <span className="inline-flex items-center rounded bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-300">
-                                Need +{row.neededPresentAttendance} more Present records to improve risk level
-                              </span>
-                            )}
-                            {row.neededPassedScores > 0 && (
-                              <span className="inline-flex items-center rounded bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-300">
-                                Need +{row.neededPassedScores} more Passed records to improve risk level
-                              </span>
-                            )}
-                            {row.neededPresentAttendance === 0 && row.neededPassedScores === 0 && (
-                              <span className="inline-flex items-center rounded bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-300">
-                                Need +1 more Passed record to improve risk level
-                              </span>
-                            )}
-                          </div>
-                        ) : (row.riskTier === 'Moderate' || row.riskTier === 'Medium') ? (
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {row.neededPresentAttendance > 0 && (
-                              <span className="inline-flex items-center rounded bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 border border-amber-200 dark:bg-amber-950/30 dark:border-amber-900/40 dark:text-amber-300">
-                                Need +{row.neededPresentAttendance} more Present records to improve risk level
-                              </span>
-                            )}
-                            {row.neededPassedScores > 0 && (
-                              <span className="inline-flex items-center rounded bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 border border-amber-200 dark:bg-amber-950/30 dark:border-amber-900/40 dark:text-amber-300">
-                                Need +{row.neededPassedScores} more Passed records to improve risk level
-                              </span>
-                            )}
-                            {row.neededPresentAttendance === 0 && row.neededPassedScores === 0 && (
-                              <span className="inline-flex items-center rounded bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 border border-amber-200 dark:bg-amber-950/30 dark:border-amber-900/40 dark:text-amber-300">
-                                Moderate Standing (On Track)
-                              </span>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="inline-flex items-center rounded bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 border border-emerald-200 dark:bg-emerald-950/30 dark:border-emerald-900/40 dark:text-emerald-300">
-                            On Track (Safe Standing)
-                          </span>
-                        )}
+                        <div className="space-y-1.5">
+                          {row.riskTier === 'High' ? (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {row.neededPresentAttendance > 0 && (
+                                <span className="inline-flex items-center rounded bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-300">
+                                  Need +{row.neededPresentAttendance} more Present records to improve risk level
+                                </span>
+                              )}
+                              {row.neededPassedScores > 0 && (
+                                <span className="inline-flex items-center rounded bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-300">
+                                  Need +{row.neededPassedScores} more Passed records to improve risk level
+                                </span>
+                              )}
+                              {row.neededPresentAttendance === 0 && row.neededPassedScores === 0 && (
+                                <span className="inline-flex items-center rounded bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-300">
+                                  Need +1 more Passed record to improve risk level
+                                </span>
+                              )}
+                            </div>
+                          ) : (row.riskTier === 'Moderate' || row.riskTier === 'Medium') ? (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {row.neededPresentAttendance > 0 && (
+                                <span className="inline-flex items-center rounded bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 border border-amber-200 dark:bg-amber-950/30 dark:border-amber-900/40 dark:text-amber-300">
+                                  Need +{row.neededPresentAttendance} more Present records to improve risk level
+                                </span>
+                              )}
+                              {row.neededPassedScores > 0 && (
+                                <span className="inline-flex items-center rounded bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 border border-amber-200 dark:bg-amber-950/30 dark:border-amber-900/40 dark:text-amber-300">
+                                  Need +{row.neededPassedScores} more Passed records to improve risk level
+                                </span>
+                              )}
+                              {row.neededPresentAttendance === 0 && row.neededPassedScores === 0 && (
+                                <span className="inline-flex items-center rounded bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 border border-amber-200 dark:bg-amber-950/30 dark:border-amber-900/40 dark:text-amber-300">
+                                  Moderate Standing (On Track)
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="inline-flex items-center rounded bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 border border-emerald-200 dark:bg-emerald-950/30 dark:border-emerald-900/40 dark:text-emerald-300">
+                              On Track (Safe Standing)
+                            </span>
+                          )}
+                          {liveCustomRemark.trim() && (
+                            <div className="rounded bg-blue-50/90 dark:bg-blue-950/35 px-2.5 py-1 text-[11px] text-blue-900 dark:text-blue-200 border border-blue-200 dark:border-blue-900/50 leading-snug">
+                              <span className="font-bold uppercase tracking-wide text-[10px] whitespace-nowrap mr-1">Tutor Remark:</span>
+                              <span>{liveCustomRemark.trim()}</span>
+                            </div>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}

@@ -47,12 +47,14 @@ def _dispatch_staff_lifecycle_email(email_fn, *args) -> None:
 
 from .serializers import (
     BulkAssignTutorSerializer,
+    DANGEROUS_INJECTION_PATTERN,
     StudentEditRequestCreateSerializer,
     StudentEditRequestReviewSerializer,
     StudentEditRequestSerializer,
     UserCreateSerializer,
     UserListSerializer,
     UserUpdateSerializer,
+    sanitize_input_text,
 )
 
 
@@ -641,6 +643,77 @@ class UserDetailView(generics.RetrieveUpdateAPIView):
                 'updated_fields': list(serializer.validated_data.keys())
             }
         )
+
+
+class StudentRiskRemarkUpdateView(APIView):
+    """
+    PATCH /api/users/{id}/risk-remark/
+    Allow an assigned tutor (or Admin/SuperAdmin) to set or clear a student's
+    custom risk level remark, which is displayed alongside automated remarks.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request, id):
+        from rest_framework.exceptions import PermissionDenied
+
+        actor = request.user
+        actor_role = str(getattr(actor, 'role', '') or '').strip().lower()
+        is_admin_or_super = bool(getattr(actor, 'is_superuser', False) or actor_role == 'admin')
+        is_tutor = actor_role == 'tutor'
+
+        if not (is_admin_or_super or is_tutor):
+            raise PermissionDenied('Only tutors or administrators can update custom risk remarks.')
+
+        student = get_object_or_404(User, id=id, role='student', is_active=True, is_superuser=False)
+
+        if is_tutor and str(student.assigned_tutor_id or '') != str(actor.id):
+            raise PermissionDenied('You can only update risk remarks for students assigned to you.')
+
+        raw_remark = request.data.get('custom_risk_remark', '')
+        if raw_remark is None:
+            raw_remark = ''
+        if not isinstance(raw_remark, str):
+            return Response(
+                {'custom_risk_remark': ['Custom remark must be text.']},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        cleaned = sanitize_input_text(raw_remark)
+        if len(cleaned) > 300:
+            return Response(
+                {'custom_risk_remark': ['Custom remark must be 300 characters or fewer.']},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if cleaned and DANGEROUS_INJECTION_PATTERN.search(cleaned):
+            return Response(
+                {'custom_risk_remark': ['Custom remark contains disallowed characters.']},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        previous_remark = student.custom_risk_remark or ''
+        student.custom_risk_remark = cleaned
+        student.save(update_fields=['custom_risk_remark'])
+
+        action = 'CUSTOM_RISK_REMARK_UPDATED' if cleaned else 'CUSTOM_RISK_REMARK_CLEARED'
+        log_audit_event(
+            action,
+            user=actor,
+            request=request,
+            details={
+                'target_user_id': str(student.id),
+                'target_name': student.get_full_name(),
+                'target_lrn': student.lrn,
+                'previous_remark': previous_remark,
+                'custom_risk_remark': cleaned,
+            },
+        )
+
+        return Response({
+            'id': str(student.id),
+            'custom_risk_remark': student.custom_risk_remark,
+            'detail': 'Custom risk remark updated successfully.' if cleaned else 'Custom risk remark cleared.',
+        })
 
 
 class UserActivateView(APIView):

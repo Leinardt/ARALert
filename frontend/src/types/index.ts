@@ -43,6 +43,7 @@ export interface User {
   has_eosy?: boolean;
   has_summer?: boolean;
   baseline_program?: string | null;
+  custom_risk_remark?: string | null;
 }
 
 export interface AralProgressionResult {
