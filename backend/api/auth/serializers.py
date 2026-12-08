@@ -208,7 +208,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
             'full_name', 'role', 'is_active', 'is_superuser',
             'date_joined', 'last_login', 'avatar', 'lrn', 'faculty_type',
             'aral_level', 'tutor_type', 'subject', 'grade_level',
-            'privacy_consent_accepted_at', 'is_first_login',
+            'privacy_consent_accepted_at', 'is_first_login', 'custom_risk_remark',
         ]
         read_only_fields = fields
 

@@ -40,6 +40,7 @@ import {
   getTutorClassViewLabel,
   buildTutorClassSections,
   getCachedTutorStudents,
+  setCachedTutorStudents,
 } from '../../utils/tutorCohortHelpers';
 
 interface ExtendedRiskRow extends StudentRiskRow {
@@ -1742,6 +1743,142 @@ export const TutorAnalytics: React.FC = () => {
   const [rawGrades, setRawGrades] = useState<Grade[]>([]);
   const [rawAttendanceLogs, setRawAttendanceLogs] = useState<Attendance[]>([]);
 
+  // Inline custom risk level remark editor state (displayed alongside automated remarks)
+  const [editingRemarkStudentId, setEditingRemarkStudentId] = useState<string | null>(null);
+  const [remarkDraft, setRemarkDraft] = useState<string>('');
+  const [isSavingRemark, setIsSavingRemark] = useState<boolean>(false);
+  const [remarkError, setRemarkError] = useState<string | null>(null);
+
+  const startEditingRemark = (student: User) => {
+    setEditingRemarkStudentId(String(student.id));
+    setRemarkDraft(student.custom_risk_remark || '');
+    setRemarkError(null);
+  };
+
+  const cancelEditingRemark = () => {
+    setEditingRemarkStudentId(null);
+    setRemarkDraft('');
+    setRemarkError(null);
+  };
+
+  const handleSaveCustomRemark = async (studentId: string, overrideValue?: string) => {
+    const valueToSave = (overrideValue !== undefined ? overrideValue : remarkDraft).trim();
+    setIsSavingRemark(true);
+    setRemarkError(null);
+    try {
+      const res = await userService.updateCustomRiskRemark(studentId, valueToSave, user?.id ? String(user.id) : undefined);
+      setAllStudents((prev) => {
+        const next = prev.map((s) =>
+          String(s.id) === String(studentId)
+            ? { ...s, custom_risk_remark: res.custom_risk_remark }
+            : s
+        );
+        if (user?.id) {
+          setCachedTutorStudents(String(user.id), next);
+        }
+        return next;
+      });
+      setEditingRemarkStudentId(null);
+      setRemarkDraft('');
+    } catch (err: any) {
+      const apiMsg =
+        err?.response?.data?.custom_risk_remark?.[0] ||
+        err?.response?.data?.detail ||
+        'Failed to save custom remark. Please try again.';
+      setRemarkError(apiMsg);
+    } finally {
+      setIsSavingRemark(false);
+    }
+  };
+
+  const renderCustomRemarkBlock = (student: User, compact = false) => {
+    const studentId = String(student.id);
+    const isEditing = editingRemarkStudentId === studentId;
+    const savedRemark = (student.custom_risk_remark || '').trim();
+
+    if (isEditing) {
+      return (
+        <div className="mt-1.5 space-y-1.5 rounded border border-blue-200 dark:border-blue-900/60 bg-blue-50/50 dark:bg-blue-950/25 p-2 min-w-[210px]">
+          <textarea
+            value={remarkDraft}
+            onChange={(e) => setRemarkDraft(e.target.value)}
+            maxLength={300}
+            rows={2}
+            disabled={isSavingRemark}
+            placeholder="Write a custom tutor remark (shown alongside automated remarks)..."
+            className="w-full rounded border border-gray-300 dark:border-zinc-700 bg-white dark:bg-[#111111] px-2 py-1 text-[11px] text-gray-800 dark:text-slate-100 placeholder:text-gray-400 focus:border-[var(--brand)] focus:outline-none focus:ring-1 focus:ring-[var(--brand)] resize-none"
+          />
+          {remarkError && (
+            <p className="text-[10px] font-medium text-rose-600 dark:text-rose-400">{remarkError}</p>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <span className="text-[10px] text-gray-400 dark:text-slate-500 tabular-nums">
+              {remarkDraft.trim().length}/300
+            </span>
+            <div className="flex items-center gap-1.5">
+              {savedRemark && (
+                <button
+                  type="button"
+                  disabled={isSavingRemark}
+                  onClick={() => handleSaveCustomRemark(studentId, '')}
+                  className="rounded border border-rose-200 dark:border-rose-900/50 bg-white dark:bg-zinc-900 px-2 py-0.5 text-[10px] font-semibold text-rose-600 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-50 cursor-pointer"
+                >
+                  Clear
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={isSavingRemark}
+                onClick={cancelEditingRemark}
+                className="rounded border border-gray-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2 py-0.5 text-[10px] font-semibold text-gray-600 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-zinc-800 disabled:opacity-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isSavingRemark}
+                onClick={() => handleSaveCustomRemark(studentId)}
+                className="rounded bg-[var(--brand)] px-2.5 py-0.5 text-[10px] font-semibold text-white hover:opacity-90 disabled:opacity-50 cursor-pointer"
+              >
+                {isSavingRemark ? 'Saving...' : 'Save'}
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    if (savedRemark) {
+      return (
+        <div className={`mt-1.5 rounded bg-blue-50/90 dark:bg-blue-950/35 px-2.5 py-1.5 border border-blue-200 dark:border-blue-900/50 text-blue-900 dark:text-blue-200 leading-snug ${compact ? 'text-[10px]' : 'text-[10.5px]'}`}>
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-bold uppercase tracking-wide text-[9.5px] whitespace-nowrap">Tutor Remark:</span>
+            <button
+              type="button"
+              onClick={() => startEditingRemark(student)}
+              className="shrink-0 whitespace-nowrap text-[10px] font-semibold text-blue-700 dark:text-blue-300 hover:underline cursor-pointer"
+            >
+              Edit
+            </button>
+          </div>
+          <div className="mt-0.5 break-words">{savedRemark}</div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="mt-1">
+        <button
+          type="button"
+          onClick={() => startEditingRemark(student)}
+          className="text-[10px] font-semibold text-gray-500 dark:text-slate-400 hover:text-[var(--brand)] dark:hover:text-blue-400 hover:underline cursor-pointer"
+        >
+          + Add Custom Remark
+        </button>
+      </div>
+    );
+  };
+
   const {
     selectedAralLevel,
     setSelectedAralLevel,
@@ -2673,6 +2810,7 @@ export const TutorAnalytics: React.FC = () => {
                                       On Track (Safe Standing)
                                     </span>
                                   )}
+                                  {renderCustomRemarkBlock(row.student, true)}
                                 </td>
                               </tr>
                             ))}
@@ -2696,7 +2834,7 @@ export const TutorAnalytics: React.FC = () => {
                             <SortHeader field="compositeScore" align="right">COMPOSITE RATING</SortHeader>
                             <SortHeader field="riskTier">Risk Level</SortHeader>
                             <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 min-w-[190px]">RISK FACTOR</th>
-                            <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300">RISK LEVEL REMARKS</th>
+                            <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 min-w-[240px]">RISK LEVEL REMARKS</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A] bg-white dark:bg-[#0A0A0A]">
@@ -2783,6 +2921,7 @@ export const TutorAnalytics: React.FC = () => {
                                     On Track (Safe Standing)
                                   </span>
                                 )}
+                                {renderCustomRemarkBlock(row.student, false)}
                               </td>
                             </tr>
                           ))}

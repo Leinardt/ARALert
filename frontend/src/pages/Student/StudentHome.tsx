@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
+import { authService } from '../../services/authService';
 import { academicService } from '../../services/academicService';
 import type { Attendance, Grade, StudentAcademicProfile } from '../../types';
 import {
@@ -522,6 +523,7 @@ export const StudentHome: React.FC = () => {
   const [profile, setProfile] = useState<StudentAcademicProfile | null>(null);
   const [grades, setGrades] = useState<Grade[]>([]);
   const [attendanceLogs, setAttendanceLogs] = useState<Attendance[]>([]);
+  const [liveCustomRemark, setLiveCustomRemark] = useState<string>(user?.custom_risk_remark || '');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -534,14 +536,16 @@ export const StudentHome: React.FC = () => {
       setIsLoading(true);
       setError(null);
       try {
-        const [profData, gradesData, attendanceData] = await Promise.all([
+        const [profData, gradesData, attendanceData, freshProfile] = await Promise.all([
           academicService.getMyProfile().catch(() => null),
           academicService.getGrades({ student_id: user.id }).catch(() => []),
           academicService.getAttendanceHistory({ user_id: user.id }).catch(() => []),
+          authService.getProfile().catch(() => null),
         ]);
         setProfile(profData);
         setGrades(Array.isArray(gradesData) ? gradesData : []);
         setAttendanceLogs(Array.isArray(attendanceData) ? attendanceData : []);
+        setLiveCustomRemark(freshProfile?.custom_risk_remark ?? user.custom_risk_remark ?? '');
       } catch (err) {
         console.error('StudentHome fetch error:', err);
         setError('Failed to load student dashboard. Please try again.');
@@ -774,7 +778,7 @@ export const StudentHome: React.FC = () => {
               {studentRiskTier ? `${studentRiskTier === 'Medium' ? 'MODERATE' : studentRiskTier.toUpperCase()} RISK` : 'LOW RISK'}
             </p>
           </div>
-          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <div className="mt-2 flex flex-col items-start gap-1.5">
             {studentRiskTier === 'High' ? (
               <>
                 {studentStat && studentStat.compositeScore >= RISK_THRESHOLDS.moderateMinComposite && studentStat.attendanceRate <= RISK_THRESHOLDS.highAttendanceGate && (
@@ -819,6 +823,12 @@ export const StudentHome: React.FC = () => {
             ) : (
               <span className="inline-flex items-center rounded bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 border border-emerald-200 dark:bg-emerald-950/30 dark:border-emerald-900/40 dark:text-emerald-300">
                 On Track (Safe Standing)
+              </span>
+            )}
+            {liveCustomRemark.trim() && (
+              <span className="inline-flex flex-wrap items-baseline rounded bg-blue-50/90 dark:bg-blue-950/35 px-2 py-0.5 text-[11px] text-blue-900 dark:text-blue-200 border border-blue-200 dark:border-blue-900/50 leading-snug">
+                <span className="font-bold uppercase tracking-wide text-[10px] whitespace-nowrap mr-1">Tutor Remark:</span>
+                <span>{liveCustomRemark.trim()}</span>
               </span>
             )}
           </div>

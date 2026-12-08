@@ -181,6 +181,14 @@ class User(AbstractBaseUser, PermissionsMixin):
     weekly_tasks_weight = models.IntegerField(default=30, verbose_name='Weekly Tasks Weight (%)')
     attendance_weight   = models.IntegerField(default=20, verbose_name='Attendance Weight (%)')
 
+    # Optional tutor-customized risk level remark displayed alongside automated remarks
+    custom_risk_remark = models.TextField(
+        blank=True,
+        default='',
+        verbose_name='Custom Risk Level Remark',
+        help_text='Optional tutor-customized risk level remark displayed alongside automated remarks.',
+    )
+
     # Timestamps & Regulatory Consent
     date_joined = models.DateTimeField(default=timezone.now)
     last_login  = models.DateTimeField(null=True, blank=True)

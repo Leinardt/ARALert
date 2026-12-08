@@ -46,7 +46,7 @@ class UserListSerializer(serializers.ModelSerializer):
             'assigned_tutor', 'assigned_tutor_name', 'assessment_weight', 'weekly_tasks_weight',
             'attendance_weight', 'aral_level', 'subject', 'tutor_type', 'is_available_for_students',
             'grade_level', 'parent_guardian_name', 'contact_number', 'has_bosy', 'has_mosy', 'has_eosy', 'has_summer',
-            'baseline_program'
+            'baseline_program', 'custom_risk_remark'
         ]
 
     def get_baseline_program(self, obj):

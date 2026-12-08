@@ -172,6 +172,19 @@ export const userService = {
     return response.data;
   },
 
+  updateCustomRiskRemark: async (
+    studentId: string,
+    customRiskRemark: string,
+    tutorId?: string
+  ): Promise<{ id: string; custom_risk_remark: string; detail: string }> => {
+    const response = await api.patch<{ id: string; custom_risk_remark: string; detail: string }>(
+      `/users/${studentId}/risk-remark/`,
+      { custom_risk_remark: customRiskRemark }
+    );
+    invalidateTutorStudentsCache(tutorId);
+    return response.data;
+  },
+
   activateUser: async (id: string): Promise<{ detail: string }> => {
     const response = await api.patch<{ detail: string }>(`/users/${id}/activate/`);
     return response.data;
