@@ -234,20 +234,20 @@ const TutorClassSectionTable = React.memo<TutorClassSectionTableProps>(({
                   <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#111111] min-w-[90px] px-2 py-2 text-center text-[10.5px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400 border-b border-r border-gray-100 dark:border-[#1A1A1A]">
                     <SortableSubHeader label="LRN" field="lrn" align="center" />
                   </th>
-                  <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#111111] min-w-[85px] px-2 py-2 text-center text-[10.5px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400 border-b border-r border-gray-100 dark:border-[#1A1A1A]">
-                    <SortableSubHeader label="ATTENDANCE" field="attendanceRate" align="center" />
+                  <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#111111] min-w-[85px] px-2 py-2 text-right text-[10.5px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400 border-b border-r border-gray-100 dark:border-[#1A1A1A]">
+                    <SortableSubHeader label="ATTENDANCE" field="attendanceRate" align="right" />
                   </th>
-                  <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#111111] min-w-[80px] px-2 py-2 text-center text-[10.5px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400 border-b border-r border-gray-100 dark:border-[#1A1A1A]">
-                    <SortableSubHeader label="SCORE" field="avgScore" align="center" />
+                  <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#111111] min-w-[80px] px-2 py-2 text-right text-[10.5px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400 border-b border-r border-gray-100 dark:border-[#1A1A1A]">
+                    <SortableSubHeader label="SCORE" field="avgScore" align="right" />
                   </th>
-                  <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#111111] min-w-[85px] px-2 py-2 text-center text-[10.5px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400 border-b border-r border-gray-100 dark:border-[#1A1A1A]">
-                    <SortableSubHeader label="COMPOSITE" field="compositeScore" align="center" />
+                  <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#111111] min-w-[85px] px-2 py-2 text-right text-[10.5px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400 border-b border-r border-gray-100 dark:border-[#1A1A1A]">
+                    <SortableSubHeader label="COMPOSITE" field="compositeScore" align="right" />
                   </th>
-                  <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#111111] min-w-[95px] px-2 py-2 text-center text-[10.5px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400 border-b border-r border-gray-100 dark:border-[#1A1A1A]">
+                  <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#111111] min-w-[95px] px-2 py-2 text-right text-[10.5px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400 border-b border-r border-gray-100 dark:border-[#1A1A1A]">
                     <SortableSubHeader
                       label={activeTab === 'mosy' ? 'MOSY' : activeTab === 'eosy' ? 'EOSY' : 'SUMMER'}
                       field="assessmentScore"
-                      align="center"
+                      align="right"
                     />
                   </th>
                   <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#111111] min-w-[85px] px-2 py-2 text-center text-[10.5px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400 border-b border-gray-100 dark:border-[#1A1A1A]">
@@ -274,16 +274,16 @@ const TutorClassSectionTable = React.memo<TutorClassSectionTableProps>(({
                     <td className="px-2 py-2 text-center font-mono text-slate-600 dark:text-slate-300 whitespace-nowrap text-xs border-b border-r border-gray-100 dark:border-[#1A1A1A]">
                       {st.lrn}
                     </td>
-                    <td className="px-2 py-2 text-center font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap text-xs border-b border-r border-gray-100 dark:border-[#1A1A1A]">
-                      {st.attendanceRate.toFixed(1)}%
+                    <td className="px-2 py-2 text-right tabular-nums font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap text-xs border-b border-r border-gray-100 dark:border-[#1A1A1A]">
+                      {st.attendanceRate.toFixed(2)}%
                     </td>
-                    <td className="px-2 py-2 text-center font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap text-xs border-b border-r border-gray-100 dark:border-[#1A1A1A]">
-                      {st.avgScore.toFixed(1)}%
+                    <td className="px-2 py-2 text-right tabular-nums font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap text-xs border-b border-r border-gray-100 dark:border-[#1A1A1A]">
+                      {st.avgScore.toFixed(2)}%
                     </td>
-                    <td className="px-2 py-2 text-center font-bold text-slate-900 dark:text-white whitespace-nowrap text-xs border-b border-r border-gray-100 dark:border-[#1A1A1A]">
-                      {st.compositeScore.toFixed(1)}%
+                    <td className="px-2 py-2 text-right tabular-nums font-bold text-slate-900 dark:text-white whitespace-nowrap text-xs border-b border-r border-gray-100 dark:border-[#1A1A1A]">
+                      {st.compositeScore.toFixed(2)}%
                     </td>
-                    <td className="px-2 py-2 text-center font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap text-xs border-b border-r border-gray-100 dark:border-[#1A1A1A]">
+                    <td className="px-2 py-2 text-right tabular-nums font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap text-xs border-b border-r border-gray-100 dark:border-[#1A1A1A]">
                       {st.assessmentScoreStr}
                     </td>
                     <td className="px-2 py-2 text-center whitespace-nowrap border-b border-gray-100 dark:border-[#1A1A1A]">
@@ -321,20 +321,20 @@ const TutorClassSectionTable = React.memo<TutorClassSectionTableProps>(({
                   <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-3 py-2 text-left whitespace-nowrap">
                     <SortableSubHeader label="LRN" field="lrn" align="left" />
                   </th>
-                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-3 py-2 text-center whitespace-nowrap">
-                    <SortableSubHeader label="FINAL AVG ATTENDANCE RATE" field="attendanceRate" align="center" />
+                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-3 py-2 text-right whitespace-nowrap">
+                    <SortableSubHeader label="FINAL AVG ATTENDANCE RATE" field="attendanceRate" align="right" />
                   </th>
-                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-3 py-2 text-center whitespace-nowrap">
-                    <SortableSubHeader label="FINAL AVG SCORE RATE" field="avgScore" align="center" />
+                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-3 py-2 text-right whitespace-nowrap">
+                    <SortableSubHeader label="FINAL AVG SCORE RATE" field="avgScore" align="right" />
                   </th>
-                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-3 py-2 text-center whitespace-nowrap">
-                    <SortableSubHeader label="FINAL AVG COMPOSITE RATING" field="compositeScore" align="center" />
+                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-3 py-2 text-right whitespace-nowrap">
+                    <SortableSubHeader label="FINAL AVG COMPOSITE RATING" field="compositeScore" align="right" />
                   </th>
-                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-3 py-2 text-center whitespace-nowrap">
+                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-3 py-2 text-right whitespace-nowrap">
                     <SortableSubHeader
                       label={activeTab === 'mosy' ? 'MOSY ASSESSMENT' : activeTab === 'eosy' ? 'EOSY ASSESSMENT' : 'SUMMER ASSESSMENT'}
                       field="assessmentScore"
-                      align="center"
+                      align="right"
                     />
                   </th>
                   <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-3 py-2 text-center whitespace-nowrap">
@@ -355,16 +355,16 @@ const TutorClassSectionTable = React.memo<TutorClassSectionTableProps>(({
                     <td className="px-3 py-2.5 font-mono text-slate-600 dark:text-slate-300 whitespace-nowrap">
                       {st.lrn}
                     </td>
-                    <td className="px-3 py-2.5 text-center font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap">
-                      {st.attendanceRate.toFixed(1)}%
+                    <td className="px-3 py-2.5 text-right tabular-nums font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                      {st.attendanceRate.toFixed(2)}%
                     </td>
-                    <td className="px-3 py-2.5 text-center font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap">
-                      {st.avgScore.toFixed(1)}%
+                    <td className="px-3 py-2.5 text-right tabular-nums font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                      {st.avgScore.toFixed(2)}%
                     </td>
-                    <td className="px-3 py-2.5 text-center font-bold text-slate-900 dark:text-white whitespace-nowrap">
-                      {st.compositeScore.toFixed(1)}%
+                    <td className="px-3 py-2.5 text-right tabular-nums font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                      {st.compositeScore.toFixed(2)}%
                     </td>
-                    <td className="px-3 py-2.5 text-center font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                    <td className="px-3 py-2.5 text-right tabular-nums font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap">
                       {st.assessmentScoreStr}
                     </td>
                     <td className="px-3 py-2.5 text-center whitespace-nowrap">
@@ -1386,8 +1386,8 @@ export const AdminEvaluationHub: React.FC = () => {
                       <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-2 sm:px-4 py-2 sm:py-2.5 text-left w-[46%] sm:w-auto">
                         <SortableHeader label="TUTOR NAME" field="tutorName" />
                       </th>
-                      <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-1.5 sm:px-4 py-2 sm:py-2.5 text-center w-[27%] sm:w-auto">
-                        <SortableHeader label="TOTAL STUDENTS" shortLabel="STUDENTS" field="assignedCount" align="center" />
+                      <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-1.5 sm:px-4 py-2 sm:py-2.5 text-right w-[27%] sm:w-auto">
+                        <SortableHeader label="TOTAL STUDENTS" shortLabel="STUDENTS" field="assignedCount" align="right" />
                       </th>
                       <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-1.5 sm:px-4 py-2 sm:py-2.5 text-center w-[27%] sm:w-auto">
                         <SortableHeader label="STATUS" field="status" align="center" />
@@ -1419,7 +1419,7 @@ export const AdminEvaluationHub: React.FC = () => {
                                 <span className="truncate text-xs sm:text-sm">{row.tutorName}</span>
                               </div>
                             </td>
-                            <td className="px-1.5 sm:px-4 py-2 sm:py-3 text-center text-gray-700 dark:text-slate-300 whitespace-nowrap text-xs font-medium">
+                            <td className="px-1.5 sm:px-4 py-2 sm:py-3 text-right tabular-nums text-gray-700 dark:text-slate-300 whitespace-nowrap text-xs font-medium">
                               {row.assignedCount} <span className="hidden sm:inline">Students</span>
                             </td>
                             <td className="px-1.5 sm:px-4 py-2 sm:py-3 text-center whitespace-nowrap">

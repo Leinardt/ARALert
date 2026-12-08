@@ -627,7 +627,7 @@ export const Settings: React.FC = () => {
                     Low Risk
                   </span>
                   <span className="text-[11px] font-bold text-risk-low">
-                    &gt;= {displayLowMin}%
+                    {displayLowMin}% or greater
                   </span>
                 </div>
                 <label className="block text-xs font-semibold text-gray-700 dark:text-slate-300">
@@ -703,7 +703,7 @@ export const Settings: React.FC = () => {
                     High Risk
                   </span>
                   <span className="text-[11px] font-bold text-risk-high">
-                    &lt; {displayModerateMin}%
+                    Less than {displayModerateMin}%
                   </span>
                 </div>
                 <label className="block text-xs font-semibold text-gray-700 dark:text-slate-300">
@@ -728,7 +728,7 @@ export const Settings: React.FC = () => {
                       Attendance Safety Gate (%)
                     </label>
                     <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider risk-badge-high">
-                      High Risk Override (&lt;= {displayAttendanceGate}%)
+                      High Risk Override ({displayAttendanceGate}% or less)
                     </span>
                   </div>
                   <p className="text-[11px] text-gray-500 dark:text-slate-400 leading-relaxed">

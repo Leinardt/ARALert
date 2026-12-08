@@ -1375,19 +1375,26 @@ export const ExportAttendanceModal: React.FC<ExportAttendanceModalProps> = ({
                                 }
                                 let mark = '';
                                 let colorClass = '';
+                                let markFontPx = previewRowFontPx;
                                 if (dayLog) {
-                                  if (dayLog.status === 'present') {
+                                  const st = (dayLog.status || '').toLowerCase();
+                                  if (st === 'present') {
                                     mark = '/';
-                                    colorClass = 'text-slate-900 font-bold';
+                                    colorClass = 'text-slate-900 font-extrabold';
+                                    markFontPx = previewRowFontPx + 1.5;
+                                  } else if (st === 'absent') {
+                                    mark = 'x';
+                                    colorClass = 'text-slate-700 font-normal';
+                                    markFontPx = Math.max(7.5, previewRowFontPx - 0.5);
                                   }
                                 }
                                 return (
                                   <td
                                     key={`cell-${student.id}-${day.dateKey}`}
-                                    className={`border border-slate-800 p-0 text-center font-bold whitespace-nowrap ${colorClass}`}
+                                    className={`border border-slate-800 p-0 text-center whitespace-nowrap ${colorClass}`}
                                     style={{
                                       width: colWidths.day,
-                                      fontSize: `${previewRowFontPx}px`,
+                                      fontSize: `${markFontPx.toFixed(1)}px`,
                                       lineHeight: isPreviewDense ? 1.15 : 1.3,
                                     }}
                                   >

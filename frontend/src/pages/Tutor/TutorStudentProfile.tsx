@@ -71,7 +71,7 @@ import {
 import { getStudentAvatarColor as avatarColor } from '../../utils/studentFormatters';
 
 /** Trim trailing decimal zeros: 100.00 → 100, 99.57 → 99.57, 99.5 → 99.5 */
-const smartPct = (n: number): string => parseFloat(n.toFixed(2)).toString();
+const smartPct = (n: number): string => (Number.isFinite(n) ? n.toFixed(2) : '0.00');
 
 const formatDateString = (value: string | null | undefined): string => {
   if (!value) return '—';
@@ -889,7 +889,7 @@ export const TutorStudentProfile: React.FC = () => {
             {/* KPI Containers */}
             <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5 sm:gap-4">
               <div className="rounded-md border border-gray-200 dark:border-[#1A1A1A] bg-white dark:bg-[#111111] p-3.5 sm:p-5 flex flex-col justify-center col-span-1 shadow-sm">
-                <p className="text-[10.5px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 truncate">COMPOSITE RATING</p>
+                <p className="text-[10.5px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 truncate">CURRENT COMPOSITE RATING</p>
                 <p className={`text-2xl sm:text-3xl font-black mt-1 tracking-tight ${effectiveRiskTier === 'High' ? 'text-risk-high' : effectiveRiskTier === 'Moderate' ? 'text-risk-moderate' : 'text-risk-low'}`}>
                   <AnimatedCounter value={effectiveCompositeScore} suffix="%" duration={600} decimals={effectiveCompositeScore % 1 !== 0 ? 1 : 0} />
                 </p>
@@ -906,7 +906,7 @@ export const TutorStudentProfile: React.FC = () => {
                   : effectiveRiskTier === 'Moderate'
                     ? 'text-risk-moderate'
                     : 'text-risk-low'
-                  }`}>RISK LEVEL</p>
+                  }`}>CURRENT RISK LEVEL</p>
                 <p className={`text-2xl sm:text-3xl font-black mt-1 tracking-tight truncate ${effectiveRiskTier === 'High'
                   ? 'text-risk-high'
                   : effectiveRiskTier === 'Moderate'
@@ -1005,20 +1005,20 @@ export const TutorStudentProfile: React.FC = () => {
                 <table className="min-w-full divide-y divide-gray-100 dark:divide-[#1A1A1A] text-xs sm:text-sm font-normal" style={{ fontFamily: "'Poppins', -apple-system, BlinkMacSystemFont, sans-serif" }}>
                   <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] shadow-xs">
                     <tr className="divide-x divide-gray-100 dark:divide-[#1A1A1A] text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300">
-                      <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 sm:px-6 py-2.5 sm:py-3 text-center leading-tight">AVERAGE ATTENDANCE RATE</th>
-                      <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 sm:px-6 py-2.5 sm:py-3 text-center leading-tight">AVERAGE SCORE RATE</th>
-                      <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 sm:px-6 py-2.5 sm:py-3 text-center leading-tight">COMPOSITE RATING</th>
+                      <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 sm:px-6 py-2.5 sm:py-3 text-right leading-tight">AVERAGE ATTENDANCE RATE</th>
+                      <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 sm:px-6 py-2.5 sm:py-3 text-right leading-tight">AVERAGE SCORE RATE</th>
+                      <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 sm:px-6 py-2.5 sm:py-3 text-right leading-tight">COMPOSITE RATING</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A] bg-white dark:bg-[#111111]">
-                    <tr className="divide-x divide-gray-100 dark:divide-[#1A1A1A] transition-colors hover:bg-gray-50/80 dark:hover:bg-[#151515] text-center">
-                      <td className={`px-2 sm:px-6 py-2.5 sm:py-3.5 text-xs sm:text-sm ${getAttendanceRateCls(attendanceRate)}`}>
+                    <tr className="divide-x divide-gray-100 dark:divide-[#1A1A1A] transition-colors hover:bg-gray-50/80 dark:hover:bg-[#151515] text-right tabular-nums">
+                      <td className={`px-2 sm:px-6 py-2.5 sm:py-3.5 text-xs sm:text-sm text-right tabular-nums ${getAttendanceRateCls(attendanceRate)}`}>
                         {smartPct(attendanceRate)}%
                       </td>
-                      <td className={`px-2 sm:px-6 py-2.5 sm:py-3.5 text-xs sm:text-sm ${getScoreAvgCls(effectiveScoreAvg)}`}>
+                      <td className={`px-2 sm:px-6 py-2.5 sm:py-3.5 text-xs sm:text-sm text-right tabular-nums ${getScoreAvgCls(effectiveScoreAvg)}`}>
                         {smartPct(effectiveScoreAvg)}%
                       </td>
-                      <td className={`px-2 sm:px-6 py-2.5 sm:py-3.5 text-xs sm:text-sm ${getCompositeScoreCls(effectiveRiskTier)}`}>
+                      <td className={`px-2 sm:px-6 py-2.5 sm:py-3.5 text-xs sm:text-sm text-right tabular-nums ${getCompositeScoreCls(effectiveRiskTier)}`}>
                         {smartPct(effectiveCompositeScore)}%
                       </td>
                     </tr>
@@ -2076,7 +2076,7 @@ const ScoreHistoryList: React.FC<ScoreProps> = ({ studentId, reloadTrigger, onGr
       <table className="min-w-full divide-y divide-gray-100 dark:divide-[#1A1A1A] text-xs sm:text-sm">
         <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] shadow-xs">
           <tr className="divide-x divide-gray-100 dark:divide-[#1A1A1A] bg-gray-50 dark:bg-[#151515]">
-            <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2.5 sm:px-4 py-2 sm:py-2.5 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300">
+            <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2.5 sm:px-4 py-2 sm:py-2.5 text-right text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300">
               <SortableHeader label="SCORE" sortKey="score" />
             </th>
             <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2.5 sm:px-4 py-2 sm:py-2.5 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300">
@@ -2102,9 +2102,15 @@ const ScoreHistoryList: React.FC<ScoreProps> = ({ studentId, reloadTrigger, onGr
 
             return (
               <tr key={grade.id} className="group divide-x divide-gray-100 dark:divide-[#1A1A1A] transition-colors hover:bg-gray-50/80 dark:hover:bg-[#151515]">
-                <td className="px-2.5 sm:px-4 py-2.5 sm:py-3 whitespace-nowrap text-xs">
-                  <span className="font-mono font-bold text-gray-900 dark:text-slate-100">{grade.score}</span>
-                  <span className="font-mono font-bold text-gray-400 dark:text-slate-500"> / {grade.total_score || 100}</span>
+                <td className="px-2.5 sm:px-4 py-2.5 sm:py-3 whitespace-nowrap text-xs text-right tabular-nums">
+                  {isNotTaken ? (
+                    <span className="font-mono font-bold text-gray-400 dark:text-slate-500">-</span>
+                  ) : (
+                    <>
+                      <span className="font-mono font-bold text-gray-900 dark:text-slate-100">{Number(grade.score).toFixed(2)}</span>
+                      <span className="font-mono font-bold text-gray-400 dark:text-slate-500"> / {Number(grade.total_score || 100).toFixed(2)}</span>
+                    </>
+                  )}
                 </td>
                 <td className="px-2.5 sm:px-4 py-2.5 sm:py-3">
                   <span

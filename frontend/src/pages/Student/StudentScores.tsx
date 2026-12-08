@@ -34,8 +34,7 @@ import {
 /* ─── Helpers ─────────────────────────────────────────────────── */
 
 const smartPct = (n: number): string => {
-  const fixed2 = n.toFixed(2);
-  return parseFloat(fixed2).toString();
+  return Number.isFinite(n) ? n.toFixed(2) : '0.00';
 };
 
 export const getDepEdSchoolYear = (date: Date = new Date()) => {
@@ -361,13 +360,13 @@ const ScoreHistoryGroupSection: React.FC<ScoreHistoryGroupSectionProps> = ({
     return groups;
   }, [sortedRows]);
 
-  const SortableScoreHeader: React.FC<{ label: string; sortKey: SortKey }> = ({ label, sortKey }) => {
+  const SortableScoreHeader: React.FC<{ label: string; sortKey: SortKey; align?: 'left' | 'right' }> = ({ label, sortKey, align = 'left' }) => {
     const isActive = sortConfig.key === sortKey;
     return (
       <button
         type="button"
         onClick={() => toggleSort(sortKey)}
-        className="inline-flex items-center gap-1.5 text-left transition-colors hover:text-gray-700 dark:hover:text-slate-200 cursor-pointer"
+        className={`inline-flex items-center gap-1.5 transition-colors hover:text-gray-700 dark:hover:text-slate-200 cursor-pointer ${align === 'right' ? 'justify-end text-right ml-auto' : 'text-left'}`}
         aria-label={`Sort by ${label}`}
       >
         {label}
@@ -492,8 +491,8 @@ const ScoreHistoryGroupSection: React.FC<ScoreHistoryGroupSectionProps> = ({
                   <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] w-[18%] px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400 whitespace-nowrap">
                     <SortableScoreHeader label="DESCRIPTION" sortKey="description" />
                   </th>
-                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] w-[10%] px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400 whitespace-nowrap">
-                    <SortableScoreHeader label="SCORE" sortKey="score" />
+                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] w-[10%] px-4 py-3 text-right text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400 whitespace-nowrap">
+                    <SortableScoreHeader label="SCORE" sortKey="score" align="right" />
                   </th>
                   <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] w-[12%] px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400 whitespace-nowrap">
                     <SortableScoreHeader label="REMARK" sortKey="remarks" />
@@ -537,11 +536,11 @@ const ScoreHistoryGroupSection: React.FC<ScoreHistoryGroupSectionProps> = ({
                           {desc}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-xs text-gray-700 dark:text-slate-300 whitespace-nowrap font-medium">
+                      <td className="px-4 py-3 text-xs text-right tabular-nums font-mono text-gray-700 dark:text-slate-300 whitespace-nowrap font-medium">
                         {isNotTaken ? (
                           <span className="font-bold text-gray-400 dark:text-slate-500">-</span>
                         ) : (
-                          `${grade.score} / ${grade.total_score}`
+                          `${Number(grade.score).toFixed(2)} / ${Number(grade.total_score).toFixed(2)}`
                         )}
                       </td>
                       <td className="px-4 py-3 text-left whitespace-nowrap">

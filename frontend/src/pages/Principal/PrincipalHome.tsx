@@ -15,13 +15,13 @@ import {
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
-import { getRecentSchoolWeekdays, formatChartPeriodRange } from '../../utils/studentFormatters';
+import { formatChartPeriodRange } from '../../utils/studentFormatters';
 import {
   getActiveSystemMilestone,
   getActiveSystemSemester,
   SemesterType,
 } from '../../utils/sessionDescriptionHelpers';
-import { computeStudentRiskRows } from '../../utils/analyticsHelpers';
+import { buildCompositeTrendPoints, computeStudentRiskRows, type CompositeTrendPoint } from '../../utils/analyticsHelpers';
 import { COMPOSITE_WEIGHTS, RISK_THRESHOLDS } from '../../config/academicConfig';
 import { SlidingPeriodToggle } from '../../components/SlidingTabs';
 import {
@@ -34,15 +34,7 @@ import { AnimatedCounter } from '../../components/AnimatedCounter';
 
 // ─── Chart Types & Interactive Chart Component ─────────────────────────────────
 
-interface PrincipalChartPoint {
-  label: string;
-  fullDateLabel?: string;
-  dateRange: string;
-  value: number;
-  actualCount: number;
-  attendanceCount?: number;
-  assessmentLabels: string[];
-}
+type PrincipalChartPoint = CompositeTrendPoint;
 
 const formatShortDateRange = (label: string): string => {
   const match = label.match(/^([A-Za-z]+)\s+(\d+)\s*[–—\-]\s*([A-Za-z]+)\s+(\d+)$/);
@@ -113,16 +105,20 @@ const InteractivePrincipalPerformanceChart: React.FC<{
 
   const points = data.map((d, idx) => {
     const x = paddingLeft + (idx * chartW) / (data.length - 1 || 1);
-    const y = paddingTop + chartH - (d.value / 100) * chartH;
+    const y = d.value !== null ? paddingTop + chartH - (d.value / 100) * chartH : null;
     return { x, y, ...d };
   });
 
+  const validPoints = points.filter(
+    (p): p is typeof p & { value: number; y: number } => p.value !== null && p.y !== null
+  );
+
   let pathD = '';
-  if (points.length > 0) {
-    pathD = `M ${points[0].x} ${points[0].y}`;
-    for (let i = 1; i < points.length; i++) {
-      const p0 = points[i - 1];
-      const p1 = points[i];
+  if (validPoints.length > 0) {
+    pathD = `M ${validPoints[0].x} ${validPoints[0].y}`;
+    for (let i = 1; i < validPoints.length; i++) {
+      const p0 = validPoints[i - 1];
+      const p1 = validPoints[i];
       const cp1x = p0.x + (p1.x - p0.x) / 3;
       const cp1y = p0.y;
       const cp2x = p1.x - (p1.x - p0.x) / 3;
@@ -132,8 +128,8 @@ const InteractivePrincipalPerformanceChart: React.FC<{
   }
 
   const areaD =
-    points.length > 0
-      ? `${pathD} L ${points[points.length - 1].x} ${paddingTop + chartH} L ${points[0].x} ${paddingTop + chartH} Z`
+    validPoints.length > 1
+      ? `${pathD} L ${validPoints[validPoints.length - 1].x} ${paddingTop + chartH} L ${validPoints[0].x} ${paddingTop + chartH} Z`
       : '';
 
   const getMobileLabelLines = (label: string): [string, string?] => {
@@ -344,7 +340,7 @@ const InteractivePrincipalPerformanceChart: React.FC<{
 
         {/* Animated Brand Trend Line & Area */}
         <g key={chartAnimationKey}>
-          {points.length > 0 && (
+          {validPoints.length > 1 && (
             <>
               <path d={areaD} fill="url(#principalChartFill)" className="chart-area-reveal" />
               <path
@@ -373,7 +369,7 @@ const InteractivePrincipalPerformanceChart: React.FC<{
           )}
 
           {/* Animated data point markers */}
-          {points.map((p, idx) => (
+          {validPoints.map((p, idx) => (
             <circle
               key={`data-dot-${idx}`}
               cx={p.x}
@@ -389,7 +385,7 @@ const InteractivePrincipalPerformanceChart: React.FC<{
         </g>
 
         {/* Milestone assessment dots */}
-        {points.map((p, idx) =>
+        {validPoints.map((p, idx) =>
           p.assessmentLabels.length > 0 ? (
             <g key={`milestone-dot-${idx}`}>
               <circle cx={p.x} cy={p.y} r="8.5" fill="#38BDF8" opacity="0.45" filter="url(#principalChartGlow)" />
@@ -410,8 +406,12 @@ const InteractivePrincipalPerformanceChart: React.FC<{
               strokeWidth="1.5"
               opacity="0.7"
             />
-            <circle cx={points[hoveredIdx].x} cy={points[hoveredIdx].y} r="4.5" fill="var(--brand)" />
-            <circle cx={points[hoveredIdx].x} cy={points[hoveredIdx].y} r="8" fill="var(--brand)" opacity="0.25" />
+            {points[hoveredIdx].y !== null && (
+              <>
+                <circle cx={points[hoveredIdx].x} cy={points[hoveredIdx].y} r="4.5" fill="var(--brand)" />
+                <circle cx={points[hoveredIdx].x} cy={points[hoveredIdx].y} r="8" fill="var(--brand)" opacity="0.25" />
+              </>
+            )}
           </g>
         )}
 
@@ -478,15 +478,23 @@ const InteractivePrincipalPerformanceChart: React.FC<{
               {p.fullDateLabel || p.label}
             </div>
             <div className="flex items-baseline gap-1 mt-1">
-              <span
-                className="text-sm font-extrabold"
-                style={{
-                  color: p.value >= 81 ? '#22C55E' : p.value >= 75 ? '#F59E0B' : '#EF4444',
-                }}
-              >
-                {p.value}%
-              </span>
-              <span className="text-[9px] text-slate-500 dark:text-zinc-400">Average Composite Rating</span>
+              {p.value !== null ? (
+                <>
+                  <span
+                    className="text-sm font-extrabold"
+                    style={{
+                      color: p.value >= 81 ? '#22C55E' : p.value >= 75 ? '#F59E0B' : '#EF4444',
+                    }}
+                  >
+                    {p.value}%
+                  </span>
+                  <span className="text-[9px] text-slate-500 dark:text-zinc-400">Average Composite Rating</span>
+                </>
+              ) : (
+                <span className="text-[11px] font-semibold text-slate-400 dark:text-zinc-500">
+                  No records logged yet
+                </span>
+              )}
             </div>
             {p.assessmentLabels.length > 0 && (
               <div className="mt-1.5 bg-sky-50 dark:bg-[#0284C7]/20 border border-sky-200 dark:border-[#0284C7]/40 text-sky-700 dark:text-[#38BDF8] px-2 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1.5 shadow-sm dark:shadow-[0_0_8px_rgba(2,132,199,0.25)]">
@@ -916,202 +924,32 @@ export const PrincipalHome: React.FC = () => {
 
   // ── Compute performance trend combining composite scores (matching Admin logic) ──
   const chartTrendData = useMemo<PrincipalChartPoint[]>(() => {
-    if (filteredStudents.length === 0 || grades.length === 0) return [];
-    const studentIds = new Set(filteredStudents.map((s) => String(s.id)));
-    const assessmentGrades = grades.filter((g) => {
-      const gStudent = typeof g.student === 'object' && g.student !== null ? (g.student as any).id : g.student;
-      const gStudentId = (g as any).student_id;
-      const matchesStudent = studentIds.has(String(gStudent)) || studentIds.has(String(gStudentId));
-      if (!matchesStudent) return false;
-
-      return g.component_type === 'assessment';
-    });
-    if (assessmentGrades.length === 0) return [];
-
-    const now = new Date();
-    const oneDay = 24 * 60 * 60 * 1000;
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const formatDate = (date: Date) => date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-    const formatMonth = (date: Date) => date.toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
-
-    let periods: {
-      label: string;
-      fullDateLabel?: string;
-      dateRange: string;
-      start: Date;
-      end: Date;
-      scores: number[];
-      attendanceCount: number;
-      assessmentLabels: Set<string>;
-    }[];
-
-    if (trendFilter === 'day') {
-      const count = 10 * (trendPage + 1);
-      const allSchoolDays = getRecentSchoolWeekdays(count, now);
-      const schoolDays = allSchoolDays.slice(0, 10);
-      periods = schoolDays.map((d) => {
-        const start = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0);
-        const end = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 0, 0, 0);
-        const weekdayName = start.toLocaleDateString('en-US', { weekday: 'long' });
-        const monthFull = start.toLocaleDateString('en-US', { month: 'long' });
-        const dayNum = start.getDate();
-        const year = start.getFullYear();
-        const label = formatDate(start);
-        const fullDateLabel = `${monthFull} ${dayNum}, ${year} | ${weekdayName}`;
-        return {
-          label,
-          fullDateLabel,
-          dateRange: fullDateLabel,
-          start,
-          end,
-          scores: [] as number[],
-          attendanceCount: 0,
-          assessmentLabels: new Set<string>(),
-        };
-      });
-    } else {
-      const periodCount = 6;
-      periods = Array.from({ length: periodCount }).map((_, index) => {
-        let start: Date, end: Date, label: string, fullDateLabel: string;
-        const totalOffset = (periodCount - 1 - index) + trendPage * periodCount;
-        if (trendFilter === 'month') {
-          start = new Date(now.getFullYear(), now.getMonth() - totalOffset, 1);
-          end = new Date(now.getFullYear(), now.getMonth() - totalOffset + 1, 1);
-          label = formatMonth(start);
-          const monthFull = start.toLocaleDateString('en-US', { month: 'long' });
-          const year = start.getFullYear();
-          fullDateLabel = `${monthFull} ${year}`;
-        } else {
-          // week (Mon–Fri)
-          const dayOfWeek = now.getDay();
-          const diffToMon = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-          const currentWeekMon = new Date(startOfToday.getTime() + diffToMon * oneDay);
-          start = new Date(currentWeekMon.getTime() - totalOffset * 7 * oneDay);
-          const fri = new Date(start.getTime() + 4 * oneDay);
-          end = new Date(start.getTime() + 5 * oneDay);
-          label = `${formatDate(start)} – ${formatDate(fri)}`;
-          const startMonth = start.toLocaleDateString('en-US', { month: 'long' });
-          const friMonth = fri.toLocaleDateString('en-US', { month: 'long' });
-          const startDay = start.getDate();
-          const friDay = fri.getDate();
-          const friYear = fri.getFullYear();
-          const rangeText =
-            startMonth === friMonth
-              ? `${startMonth} ${startDay}–${friDay}, ${friYear}`
-              : `${startMonth} ${startDay} – ${friMonth} ${friDay}, ${friYear}`;
-          fullDateLabel = `${rangeText} | Monday – Friday`;
-        }
-        return {
-          label,
-          fullDateLabel,
-          dateRange: fullDateLabel,
-          start,
-          end,
-          scores: [] as number[],
-          attendanceCount: 0,
-          assessmentLabels: new Set<string>(),
-        };
-      });
-    }
-
-    assessmentGrades.forEach((g) => {
-      const dateStr = g.date_logged ? g.date_logged.slice(0, 10) : '';
-      if (!dateStr) return;
-      const gDate = new Date(`${dateStr}T00:00:00`);
-      if (isNaN(gDate.getTime())) return;
-      for (const p of periods) {
-        if (gDate >= p.start && gDate < p.end) {
-          const scorePercent = g.total_score && g.total_score > 0 ? (g.score / g.total_score) * 100 : g.score;
-          p.scores.push(scorePercent);
-          const assessmentText = `${g.subject} ${g.remarks ?? ''}`.toUpperCase();
-          if (assessmentText.includes(adminMilestone.toUpperCase())) {
-            p.assessmentLabels.add(adminMilestone);
-          } else if (assessmentText.includes('ARAL SUMMER') || assessmentText.includes('SUMMER') || assessmentText.includes('BOSY')) {
-            p.assessmentLabels.add('ARAL Summer Assessment');
-          } else if (assessmentText.includes('MOSY')) {
-            p.assessmentLabels.add('MOSY');
-          } else if (assessmentText.includes('EOSY')) {
-            p.assessmentLabels.add('EOSY');
-          }
-          break;
-        }
-      }
-    });
-
-    attendance.forEach((att) => {
-      const aUser = typeof att.user === 'object' && att.user !== null ? (att.user as any).id : att.user;
-      const aUserId = (att as any).user_id || (att as any).student_id;
-      if (!studentIds.has(String(aUser)) && !studentIds.has(String(aUserId))) return;
-      const dateStr = att.date ? att.date.slice(0, 10) : '';
-      if (!dateStr) return;
-      const attDate = new Date(`${dateStr}T00:00:00`);
-      if (isNaN(attDate.getTime())) return;
-      for (const p of periods) {
-        if (attDate >= p.start && attDate < p.end) {
-          p.attendanceCount += 1;
-          break;
-        }
-      }
-    });
-
-    const points = periods.map((p) => ({
-      label: p.label,
-      fullDateLabel: p.fullDateLabel,
-      dateRange: p.dateRange,
-      value: p.scores.length > 0 ? Math.round(p.scores.reduce((a, b) => a + b, 0) / p.scores.length) : null,
-      count: p.scores.length,
-      attendanceCount: p.attendanceCount,
-      assessmentLabels: Array.from(p.assessmentLabels),
-    }));
-
-    if (points.every((p) => p.value === null)) {
-      if (trendPage > 0) {
-        return points.map((p) => ({
-          label: p.label,
-          fullDateLabel: p.fullDateLabel,
-          dateRange: p.dateRange,
-          value: 0,
-          actualCount: 0,
-          attendanceCount: p.attendanceCount,
-          assessmentLabels: p.assessmentLabels,
-        }));
-      }
-      return [];
-    }
-
-    let lastValid = 75;
-    return points.map((p) => {
-      if (p.value !== null) lastValid = p.value;
-      return {
-        label: p.label,
-        fullDateLabel: p.fullDateLabel,
-        dateRange: p.dateRange,
-        value: p.value !== null ? p.value : lastValid,
-        actualCount: p.count,
-        attendanceCount: p.attendanceCount,
-        assessmentLabels: p.assessmentLabels,
-      };
+    return buildCompositeTrendPoints({
+      students: filteredStudents,
+      grades,
+      attendanceLogs: attendance,
+      trendFilter,
+      trendPage,
+      activeMilestone: adminMilestone,
     });
   }, [filteredStudents, grades, attendance, trendFilter, adminMilestone, trendPage]);
 
   // High/Low score calculations
   const numericScores = useMemo(
-    () => chartTrendData.map((d) => d.value).filter((v) => v > 0),
+    () => chartTrendData.map((d) => d.value).filter((v): v is number => v !== null),
     [chartTrendData]
   );
   const highestScore = numericScores.length > 0 ? Math.max(...numericScores) : 0;
   const lowestScore = numericScores.length > 0 ? Math.min(...numericScores) : 0;
 
   const trendDir = useMemo(() => {
-    if (chartTrendData.length < 2) return 'neutral';
-    const nonZero = chartTrendData.filter((d) => d.value > 0);
-    if (nonZero.length < 2) return 'neutral';
-    const first = nonZero[0].value;
-    const last = nonZero[nonZero.length - 1].value;
+    if (numericScores.length < 2) return 'neutral';
+    const first = numericScores[0];
+    const last = numericScores[numericScores.length - 1];
     if (last > first + 2) return 'up';
     if (last < first - 2) return 'down';
     return 'neutral';
-  }, [chartTrendData]);
+  }, [numericScores]);
 
   // ─── Loading Skeleton ────────────────────────────────────────────────────────
   if (isLoading) {
@@ -1499,9 +1337,9 @@ export const PrincipalHome: React.FC = () => {
               {[
                 {
                   label: 'Highest',
-                  value: chartTrendData.length === 0 ? '—' : `${highestScore}%`,
+                  value: numericScores.length === 0 ? '—' : `${highestScore}%`,
                   color:
-                    chartTrendData.length === 0
+                    numericScores.length === 0
                       ? 'text-gray-400 dark:text-slate-500'
                       : highestScore >= 81
                       ? 'text-risk-low'
@@ -1511,9 +1349,9 @@ export const PrincipalHome: React.FC = () => {
                 },
                 {
                   label: 'Lowest',
-                  value: chartTrendData.length === 0 ? '—' : `${lowestScore}%`,
+                  value: numericScores.length === 0 ? '—' : `${lowestScore}%`,
                   color:
-                    chartTrendData.length === 0
+                    numericScores.length === 0
                       ? 'text-gray-400 dark:text-slate-500'
                       : lowestScore >= 81
                       ? 'text-risk-low'
@@ -1539,7 +1377,7 @@ export const PrincipalHome: React.FC = () => {
                   Trend
                 </p>
                 <div className="mt-0.5 whitespace-nowrap truncate">
-                  {chartTrendData.length === 0 ? (
+                  {numericScores.length === 0 ? (
                     <span className="text-base sm:text-lg font-extrabold text-gray-400 dark:text-slate-500 whitespace-nowrap">
                       —
                     </span>

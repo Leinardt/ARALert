@@ -456,7 +456,10 @@ export const exportAttendanceToExcel = async (data: AttendanceExportData) => {
 
       if (rawStatus === 'P' || rawStatus === 'present') {
         cDay.value = '/';
-        cDay.font = { name: fontMain, size: markFontSize, bold: true, color: colorSlate900 };
+        cDay.font = { name: fontMain, size: markFontSize + 1.5, bold: true, color: colorSlate900 };
+      } else if (rawStatus === 'A' || rawStatus === 'absent') {
+        cDay.value = 'x';
+        cDay.font = { name: fontMain, size: Math.max(7, markFontSize - 0.8), bold: false, color: colorSlate900 };
       } else {
         cDay.value = '';
       }
