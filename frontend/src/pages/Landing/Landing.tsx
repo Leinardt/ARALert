@@ -6,11 +6,14 @@ import LogoImg from '../../assets/ARALert_Logo_LIGHT.png';
 import { AnimatedCounter } from '../../components/AnimatedCounter';
 import {
   ArrowRight,
+  BookOpen,
   Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  GraduationCap,
   Info,
+  Pencil,
   X,
 } from 'lucide-react';
 
@@ -27,6 +30,34 @@ const SLIDES: ReadonlyArray<{ id: LandingSectionId; label: string }> = [
   { id: 'about', label: 'About' },
   { id: 'features', label: 'Features' },
   { id: 'faq', label: 'FAQ' },
+];
+
+type FloatingIconKind = 'book' | 'pencil' | 'cap';
+
+const FALLING_BG_ITEMS: ReadonlyArray<{
+  id: number;
+  kind: FloatingIconKind;
+  left: string;
+  size: number;
+  duration: number;
+  delay: number;
+  drift: number;
+  startRot: number;
+  endRot: number;
+  desktopOnly?: boolean;
+}> = [
+  { id: 1, kind: 'book', left: '5%', size: 28, duration: 24, delay: -4, drift: 18, startRot: -12, endRot: 22 },
+  { id: 2, kind: 'pencil', left: '12%', size: 22, duration: 20, delay: -14, drift: -14, startRot: 15, endRot: -25, desktopOnly: true },
+  { id: 3, kind: 'cap', left: '20%', size: 26, duration: 27, delay: -8, drift: 16, startRot: -18, endRot: 18 },
+  { id: 4, kind: 'book', left: '29%', size: 30, duration: 29, delay: -21, drift: -16, startRot: 8, endRot: -20, desktopOnly: true },
+  { id: 5, kind: 'pencil', left: '38%', size: 21, duration: 22, delay: -3, drift: 12, startRot: -20, endRot: 24 },
+  { id: 6, kind: 'cap', left: '47%', size: 27, duration: 26, delay: -16, drift: -18, startRot: 10, endRot: -18, desktopOnly: true },
+  { id: 7, kind: 'book', left: '56%', size: 26, duration: 25, delay: -11, drift: 15, startRot: -10, endRot: 26 },
+  { id: 8, kind: 'pencil', left: '64%', size: 23, duration: 21, delay: -19, drift: -12, startRot: 22, endRot: -14, desktopOnly: true },
+  { id: 9, kind: 'cap', left: '72%', size: 26, duration: 28, delay: -6, drift: 20, startRot: -15, endRot: 20 },
+  { id: 10, kind: 'book', left: '80%', size: 32, duration: 30, delay: -23, drift: -14, startRot: 12, endRot: -24, desktopOnly: true },
+  { id: 11, kind: 'pencil', left: '88%', size: 22, duration: 23, delay: -13, drift: 14, startRot: -22, endRot: 16 },
+  { id: 12, kind: 'cap', left: '94%', size: 28, duration: 26, delay: -2, drift: -16, startRot: 18, endRot: -22, desktopOnly: true },
 ];
 
 type SampleAnalyticsTab = 'overall' | 'attendance' | 'score';
@@ -288,6 +319,71 @@ export const Landing: React.FC = () => {
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
+      {/* Subtle Slowly Falling Open Book, Pencil & Graduation Cap Background */}
+      <style>{`
+        @keyframes landingIconFall {
+          0% {
+            transform: translate3d(0, -12vh, 0) rotate(var(--start-rot, -10deg));
+            opacity: 0;
+          }
+          10% {
+            opacity: 1;
+          }
+          50% {
+            transform: translate3d(var(--drift-x, 14px), 52vh, 0) rotate(var(--mid-rot, 4deg));
+          }
+          90% {
+            opacity: 1;
+          }
+          100% {
+            transform: translate3d(0, 114vh, 0) rotate(var(--end-rot, 18deg));
+            opacity: 0;
+          }
+        }
+        .landing-falling-icon {
+          animation-name: landingIconFall;
+          animation-timing-function: linear;
+          animation-iteration-count: infinite;
+          will-change: transform, opacity;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .landing-falling-icon {
+            display: none !important;
+          }
+        }
+      `}</style>
+      <div
+        aria-hidden="true"
+        className="pointer-events-none select-none absolute inset-0 z-[1] overflow-hidden"
+      >
+        {FALLING_BG_ITEMS.map((item) => {
+          const IconComp =
+            item.kind === 'book' ? BookOpen : item.kind === 'pencil' ? Pencil : GraduationCap;
+          const midRot = Math.round((item.startRot + item.endRot) / 2);
+          return (
+            <div
+              key={item.id}
+              className={`landing-falling-icon absolute top-0 text-[#0052B7]/[0.08] dark:text-blue-300/[0.08] ${
+                item.desktopOnly ? 'hidden sm:block' : ''
+              }`}
+              style={
+                {
+                  left: item.left,
+                  animationDuration: `${item.duration}s`,
+                  animationDelay: `${item.delay}s`,
+                  '--drift-x': `${item.drift}px`,
+                  '--start-rot': `${item.startRot}deg`,
+                  '--mid-rot': `${midRot}deg`,
+                  '--end-rot': `${item.endRot}deg`,
+                } as React.CSSProperties
+              }
+            >
+              <IconComp size={item.size} strokeWidth={1.45} />
+            </div>
+          );
+        })}
+      </div>
+
       {/* Subtle Gray Side Carousel Arrows (No background circle) */}
       <button
         type="button"

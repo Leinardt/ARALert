@@ -41,6 +41,7 @@ export const PublicLayout: React.FC = () => {
     parseSectionHash(location.hash)
   );
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [hoveredNav, setHoveredNav] = useState<LandingSectionId | null>(null);
   const isLoginPage = location.pathname === '/login';
 
   const setActiveSection = useCallback((section: LandingSectionId) => {
@@ -182,21 +183,30 @@ export const PublicLayout: React.FC = () => {
             {/* Navigation links (Desktop & Tablet landscape) */}
             <nav
               aria-label="Main Navigation"
+              onMouseLeave={() => setHoveredNav(null)}
               className="hidden md:flex items-center gap-6"
             >
               {NAV_LINKS.map((item) => {
                 const isActive = location.pathname === '/' && activeSection === item.id;
+                const showActiveUnderline =
+                  isActive && (hoveredNav === null || hoveredNav === item.id);
                 return (
                   <a
                     key={item.id}
                     href={item.to}
-                    onClick={(e) => handleNavClick(e, item.id)}
+                    onClick={(e) => {
+                      setHoveredNav(null);
+                      handleNavClick(e, item.id);
+                    }}
+                    onMouseEnter={() => setHoveredNav(item.id)}
+                    onFocus={() => setHoveredNav(item.id)}
+                    onBlur={() => setHoveredNav((prev) => (prev === item.id ? null : prev))}
                     aria-current={isActive ? 'page' : undefined}
                     className={`landing-nav-link pen-trigger text-sm font-semibold transition-colors duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer ${
                       isActive
-                        ? 'text-[#0052B7] dark:text-blue-400 is-active'
+                        ? 'text-[#0052B7] dark:text-blue-400'
                         : 'text-slate-600 dark:text-slate-300 hover:text-[#0052B7] dark:hover:text-blue-400'
-                    }`}
+                    }${showActiveUnderline ? ' is-active' : ''}`}
                   >
                     <span className="pen-underline">{item.label}</span>
                   </a>
