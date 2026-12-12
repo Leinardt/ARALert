@@ -42,6 +42,53 @@ import {
 
 type AdminChartPoint = CompositeTrendPoint;
 
+interface AdminTutorSeries {
+  id: string;
+  name: string;
+  shortName: string;
+  color: string;
+  data: AdminChartPoint[];
+}
+
+const TUTOR_BLUE_PALETTE = [
+  '#003B8E', // Deep Navy Blue
+  '#0EA5E9', // Bright Sky Blue
+  '#2563EB', // Vivid Royal Blue
+  '#06B6D4', // Crisp Cyan Blue
+  '#4F46E5', // Indigo Blue
+  '#60A5FA', // Soft Periwinkle Blue
+  '#0284C7', // Ocean Blue
+  '#1D4ED8', // Cobalt Blue
+] as const;
+
+const formatTutorShortLabel = (tutor: Pick<User, 'first_name' | 'last_name' | 'full_name'>): string => {
+  const fullName = (tutor.full_name || `${tutor.first_name || ''} ${tutor.last_name || ''}`).trim();
+  const rawFirst = (tutor.first_name || '').trim() || fullName.split(/\s+/)[0] || '';
+  const formattedFirst = rawFirst
+    .toLowerCase()
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+  return !formattedFirst || formattedFirst.toLowerCase() === 'tutor'
+    ? 'TUTOR'
+    : `TUTOR ${formattedFirst}`;
+};
+
+const buildSmoothLinePath = (
+  pts: Array<{ x: number; y: number }>
+): string => {
+  if (pts.length === 0) return '';
+  let d = `M ${pts[0].x} ${pts[0].y}`;
+  for (let i = 1; i < pts.length; i++) {
+    const p0 = pts[i - 1];
+    const p1 = pts[i];
+    const cp1x = p0.x + (p1.x - p0.x) / 3;
+    const cp1y = p0.y;
+    const cp2x = p1.x - (p1.x - p0.x) / 3;
+    const cp2y = p1.y;
+    d += ` C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${p1.x} ${p1.y}`;
+  }
+  return d;
+};
+
 const formatShortDateRange = (label: string): string => {
   const match = label.match(/^([A-Za-z]+)\s+(\d+)\s*[–—\-]\s*([A-Za-z]+)\s+(\d+)$/);
   if (match) {
@@ -58,10 +105,16 @@ const formatShortDateRange = (label: string): string => {
 
 type TrendFilter = 'day' | 'week' | 'month';
 
-const InteractiveAdminPerformanceChart: React.FC<{ data: AdminChartPoint[]; trendFilter: TrendFilter }> = ({ data, trendFilter }) => {
+const InteractiveAdminPerformanceChart: React.FC<{
+  data: AdminChartPoint[];
+  trendFilter: TrendFilter;
+  tutorSeries?: AdminTutorSeries[];
+  highlightedTutorId?: string | null;
+}> = ({ data, trendFilter, tutorSeries, highlightedTutorId = null }) => {
   const containerRef = React.useRef<HTMLDivElement>(null);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const [dimensions, setDimensions] = useState({ width: 800, height: 260 });
+  const isMultiTutorMode = Boolean(tutorSeries && tutorSeries.length > 0);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -116,23 +169,32 @@ const InteractiveAdminPerformanceChart: React.FC<{ data: AdminChartPoint[]; tren
     (p): p is typeof p & { value: number; y: number } => p.value !== null && p.y !== null
   );
 
-  let pathD = '';
-  if (validPoints.length > 0) {
-    pathD = `M ${validPoints[0].x} ${validPoints[0].y}`;
-    for (let i = 1; i < validPoints.length; i++) {
-      const p0 = validPoints[i - 1];
-      const p1 = validPoints[i];
-      const cp1x = p0.x + (p1.x - p0.x) / 3;
-      const cp1y = p0.y;
-      const cp2x = p1.x - (p1.x - p0.x) / 3;
-      const cp2y = p1.y;
-      pathD += ` C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${p1.x} ${p1.y}`;
-    }
-  }
+  const pathD = buildSmoothLinePath(validPoints);
 
   const areaD = validPoints.length > 1
     ? `${pathD} L ${validPoints[validPoints.length - 1].x} ${paddingTop + chartH} L ${validPoints[0].x} ${paddingTop + chartH} Z`
     : '';
+
+  const plottedTutorSeries = useMemo(() => {
+    if (!tutorSeries || tutorSeries.length === 0) return [];
+    const slotCount = Math.max(1, data.length - 1);
+    return tutorSeries.map((series) => {
+      const mapped = series.data.map((d, idx) => {
+        const x = paddingLeft + (idx * chartW) / slotCount;
+        const y = d.value !== null ? paddingTop + chartH - (d.value / 100) * chartH : null;
+        return { x, y, ...d };
+      });
+      const valid = mapped.filter(
+        (p): p is typeof p & { value: number; y: number } => p.value !== null && p.y !== null
+      );
+      return {
+        ...series,
+        points: mapped,
+        validPoints: valid,
+        pathD: buildSmoothLinePath(valid),
+      };
+    });
+  }, [tutorSeries, data.length, paddingLeft, chartW, paddingTop, chartH]);
 
   const getMobileLabelLines = (label: string): [string, string?] => {
     if (trendFilter === 'week') {
@@ -156,7 +218,9 @@ const InteractiveAdminPerformanceChart: React.FC<{ data: AdminChartPoint[]; tren
     return [label];
   };
 
-  const chartAnimationKey = `adminHome_${trendFilter}_${points.length}_${points.map((p) => p.value).join('-')}`;
+  const chartAnimationKey = isMultiTutorMode
+    ? `adminHome_multi_${trendFilter}_${points.length}_${plottedTutorSeries.map((s) => `${s.id}:${s.points.map((p) => p.value).join(',')}`).join('|')}`
+    : `adminHome_${trendFilter}_${points.length}_${points.map((p) => p.value).join('-')}`;
 
   return (
     <div ref={containerRef} className="relative flex-1 w-full h-full min-h-[196px] sm:min-h-[220px] select-none min-w-0 overflow-hidden">
@@ -332,61 +396,108 @@ const InteractiveAdminPerformanceChart: React.FC<{ data: AdminChartPoint[]; tren
           );
         })}
 
-        {/* Animated Brand Trend Line & Area */}
+        {/* Animated Trend Lines (Multi-Tutor shades of blue when consolidated, single brand area when filtered) */}
         <g key={chartAnimationKey}>
-          {validPoints.length > 1 && (
+          {isMultiTutorMode ? (
+            plottedTutorSeries.map((series, sIdx) => {
+              const isDimmed =
+                highlightedTutorId !== null && highlightedTutorId !== series.id;
+              const isFocused = highlightedTutorId === series.id;
+              return (
+                <g
+                  key={series.id}
+                  style={{
+                    opacity: isDimmed ? 0.2 : 1,
+                    transition: 'opacity 180ms ease',
+                  }}
+                >
+                  {series.validPoints.length > 1 && (
+                    <path
+                      pathLength={1000}
+                      d={series.pathD}
+                      fill="none"
+                      stroke={series.color}
+                      strokeWidth={isFocused ? 3.25 : 2.35}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="chart-line-trace"
+                      style={{ animationDelay: `${(sIdx * 0.08).toFixed(2)}s` }}
+                    />
+                  )}
+                  {series.validPoints.map((p, idx) => (
+                    <circle
+                      key={`${series.id}-dot-${idx}`}
+                      cx={p.x}
+                      cy={p.y}
+                      r={isFocused ? 4 : 3.15}
+                      fill={series.color}
+                      stroke="white"
+                      strokeWidth="1.25"
+                      className="chart-marker-pop"
+                      style={{ animationDelay: `${Math.min(1.2, 0.35 + sIdx * 0.06 + idx * 0.06)}s` }}
+                    />
+                  ))}
+                </g>
+              );
+            })
+          ) : (
             <>
-              <path d={areaD} fill="url(#adminChartFill)" className="chart-area-reveal" />
-              <path
-                pathLength={1000}
-                d={pathD}
-                fill="none"
-                stroke="var(--brand)"
-                strokeWidth="5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                opacity="0.28"
-                filter="url(#adminChartGlow)"
-                className="chart-line-trace"
-              />
-              <path
-                pathLength={1000}
-                d={pathD}
-                fill="none"
-                stroke="var(--brand)"
-                strokeWidth="2.75"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="chart-line-trace"
-              />
+              {validPoints.length > 1 && (
+                <>
+                  <path d={areaD} fill="url(#adminChartFill)" className="chart-area-reveal" />
+                  <path
+                    pathLength={1000}
+                    d={pathD}
+                    fill="none"
+                    stroke="var(--brand)"
+                    strokeWidth="5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    opacity="0.28"
+                    filter="url(#adminChartGlow)"
+                    className="chart-line-trace"
+                  />
+                  <path
+                    pathLength={1000}
+                    d={pathD}
+                    fill="none"
+                    stroke="var(--brand)"
+                    strokeWidth="2.75"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="chart-line-trace"
+                  />
+                </>
+              )}
+
+              {/* Animated data point markers */}
+              {validPoints.map((p, idx) => (
+                <circle
+                  key={`data-dot-${idx}`}
+                  cx={p.x}
+                  cy={p.y}
+                  r="3.5"
+                  fill="var(--brand)"
+                  stroke="#B6D4F8"
+                  strokeWidth="1.5"
+                  className="chart-marker-pop"
+                  style={{ animationDelay: `${Math.min(1.2, 0.4 + idx * 0.08)}s` }}
+                />
+              ))}
             </>
           )}
-
-          {/* Animated data point markers */}
-          {validPoints.map((p, idx) => (
-            <circle
-              key={`data-dot-${idx}`}
-              cx={p.x}
-              cy={p.y}
-              r="3.5"
-              fill="var(--brand)"
-              stroke="#B6D4F8"
-              strokeWidth="1.5"
-              className="chart-marker-pop"
-              style={{ animationDelay: `${Math.min(1.2, 0.4 + idx * 0.08)}s` }}
-            />
-          ))}
         </g>
 
-        {/* Milestone assessment dots */}
-        {validPoints.map((p, idx) =>
-          p.assessmentLabels.length > 0 ? (
-            <g key={`milestone-dot-${idx}`}>
-              <circle cx={p.x} cy={p.y} r="8.5" fill="#38BDF8" opacity="0.45" filter="url(#adminChartGlow)" />
-              <circle cx={p.x} cy={p.y} r="4.5" fill="#0284C7" stroke="#BAE6FD" strokeWidth="2" />
-            </g>
-          ) : null
-        )}
+        {/* Milestone assessment dots (Single-tutor mode) */}
+        {!isMultiTutorMode &&
+          validPoints.map((p, idx) =>
+            p.assessmentLabels.length > 0 ? (
+              <g key={`milestone-dot-${idx}`}>
+                <circle cx={p.x} cy={p.y} r="8.5" fill="#38BDF8" opacity="0.45" filter="url(#adminChartGlow)" />
+                <circle cx={p.x} cy={p.y} r="4.5" fill="#0284C7" stroke="#BAE6FD" strokeWidth="2" />
+              </g>
+            ) : null
+          )}
 
         {/* Vertical line and dots on hover */}
         {hoveredIdx !== null && points[hoveredIdx] && (
@@ -396,15 +507,31 @@ const InteractiveAdminPerformanceChart: React.FC<{ data: AdminChartPoint[]; tren
               y1={paddingTop}
               x2={points[hoveredIdx].x}
               y2={paddingTop + chartH}
-              stroke="var(--brand)"
+              stroke={isMultiTutorMode ? '#94A3B8' : 'var(--brand)'}
               strokeWidth="1.5"
-              opacity="0.7"
+              strokeDasharray={isMultiTutorMode ? '3 3' : undefined}
+              opacity="0.75"
             />
-            {points[hoveredIdx].y !== null && (
-              <>
-                <circle cx={points[hoveredIdx].x} cy={points[hoveredIdx].y} r="4.5" fill="var(--brand)" />
-                <circle cx={points[hoveredIdx].x} cy={points[hoveredIdx].y} r="8" fill="var(--brand)" opacity="0.25" />
-              </>
+            {isMultiTutorMode ? (
+              plottedTutorSeries.map((series) => {
+                const pt = series.points[hoveredIdx];
+                if (!pt || pt.y === null) return null;
+                const isDimmed =
+                  highlightedTutorId !== null && highlightedTutorId !== series.id;
+                return (
+                  <g key={`hover-${series.id}`} style={{ opacity: isDimmed ? 0.25 : 1 }}>
+                    <circle cx={pt.x} cy={pt.y} r="7.5" fill={series.color} opacity="0.2" />
+                    <circle cx={pt.x} cy={pt.y} r="4.25" fill={series.color} stroke="white" strokeWidth="1.5" />
+                  </g>
+                );
+              })
+            ) : (
+              points[hoveredIdx].y !== null && (
+                <>
+                  <circle cx={points[hoveredIdx].x} cy={points[hoveredIdx].y} r="4.5" fill="var(--brand)" />
+                  <circle cx={points[hoveredIdx].x} cy={points[hoveredIdx].y} r="8" fill="var(--brand)" opacity="0.25" />
+                </>
+              )
             )}
           </g>
         )}
@@ -471,43 +598,94 @@ const InteractiveAdminPerformanceChart: React.FC<{ data: AdminChartPoint[]; tren
             <div className="font-extrabold text-[11px] text-[#0052B7] dark:text-[#60A5FA] break-words">
               {p.fullDateLabel || p.label}
             </div>
-            <div className="flex items-baseline gap-1 mt-1">
-              {p.value !== null ? (
-                <>
-                  <span
-                    className="text-sm font-extrabold"
-                    style={{
-                      color: p.value >= 81 ? '#22C55E' : p.value >= 75 ? '#F59E0B' : '#EF4444',
-                    }}
-                  >
-                    {p.value}%
-                  </span>
-                  <span className="text-[9px] text-slate-500 dark:text-zinc-400">Average Composite Rating</span>
-                </>
-              ) : (
-                <span className="text-[11px] font-semibold text-slate-400 dark:text-zinc-500">
-                  No records logged yet
-                </span>
-              )}
-            </div>
-            {p.assessmentLabels.length > 0 && (
-              <div className="mt-1.5 bg-sky-50 dark:bg-[#0284C7]/20 border border-sky-200 dark:border-[#0284C7]/40 text-sky-700 dark:text-[#38BDF8] px-2 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1.5 shadow-sm dark:shadow-[0_0_8px_rgba(2,132,199,0.25)]">
-                <span className="h-1.5 w-1.5 rounded-full bg-sky-600 dark:bg-[#38BDF8] shadow-none dark:shadow-[0_0_6px_rgba(56,189,248,0.8)] inline-block" />
-                <span className="uppercase tracking-wider">{p.assessmentLabels.join(', ')}</span>
+            {isMultiTutorMode ? (
+              <div className="mt-1.5 space-y-1">
+                {plottedTutorSeries
+                  .map((s) => ({
+                    id: s.id,
+                    shortName: s.shortName,
+                    color: s.color,
+                    val: s.points[hoveredIdx]?.value ?? null,
+                  }))
+                  .sort((a, b) => (b.val ?? -1) - (a.val ?? -1))
+                  .map((entry) => (
+                    <div key={entry.id} className="flex items-center justify-between gap-3 text-[10.5px]">
+                      <span className="inline-flex items-center gap-1.5 min-w-0">
+                        <span
+                          className="h-2 w-2 rounded-full shrink-0"
+                          style={{ backgroundColor: entry.color }}
+                        />
+                        <span className="truncate font-semibold text-slate-700 dark:text-slate-200 max-w-[155px]">
+                          {entry.shortName}
+                        </span>
+                      </span>
+                      <span
+                        className="font-extrabold tabular-nums shrink-0"
+                        style={{
+                          color:
+                            entry.val === null
+                              ? '#94A3B8'
+                              : entry.val >= RISK_THRESHOLDS.lowMinComposite
+                              ? '#22C55E'
+                              : entry.val >= RISK_THRESHOLDS.moderateMinComposite
+                              ? '#F59E0B'
+                              : '#EF4444',
+                        }}
+                      >
+                        {entry.val !== null ? `${entry.val}%` : '—'}
+                      </span>
+                    </div>
+                  ))}
+                {p.value !== null && (
+                  <div className="mt-1 pt-1 border-t border-slate-100 dark:border-zinc-800 flex items-center justify-between gap-3 text-[10px]">
+                    <span className="font-bold text-slate-500 dark:text-zinc-400">Overall Average</span>
+                    <span className="font-extrabold tabular-nums text-slate-800 dark:text-slate-100">
+                      {p.value}%
+                    </span>
+                  </div>
+                )}
               </div>
+            ) : (
+              <>
+                <div className="flex items-baseline gap-1 mt-1">
+                  {p.value !== null ? (
+                    <>
+                      <span
+                        className="text-sm font-extrabold"
+                        style={{
+                          color: p.value >= RISK_THRESHOLDS.lowMinComposite ? '#22C55E' : p.value >= RISK_THRESHOLDS.moderateMinComposite ? '#F59E0B' : '#EF4444',
+                        }}
+                      >
+                        {p.value}%
+                      </span>
+                      <span className="text-[9px] text-slate-500 dark:text-zinc-400">Average Composite Rating</span>
+                    </>
+                  ) : (
+                    <span className="text-[11px] font-semibold text-slate-400 dark:text-zinc-500">
+                      No records logged yet
+                    </span>
+                  )}
+                </div>
+                {p.assessmentLabels.length > 0 && (
+                  <div className="mt-1.5 bg-sky-50 dark:bg-[#0284C7]/20 border border-sky-200 dark:border-[#0284C7]/40 text-sky-700 dark:text-[#38BDF8] px-2 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1.5 shadow-sm dark:shadow-[0_0_8px_rgba(2,132,199,0.25)]">
+                    <span className="h-1.5 w-1.5 rounded-full bg-sky-600 dark:bg-[#38BDF8] shadow-none dark:shadow-[0_0_6px_rgba(56,189,248,0.8)] inline-block" />
+                    <span className="uppercase tracking-wider">{p.assessmentLabels.join(', ')}</span>
+                  </div>
+                )}
+                <div className="text-[9px] text-slate-500 dark:text-zinc-400 mt-1 border-t border-slate-100 dark:border-zinc-800 pt-1 space-y-0.5">
+                  <div>
+                    {p.actualCount > 0
+                      ? `${p.actualCount} ${p.actualCount === 1 ? 'assessment' : 'assessments'} logged`
+                      : 'No assessments logged'}
+                  </div>
+                  <div>
+                    {(p.attendanceCount ?? 0) > 0
+                      ? `${p.attendanceCount} attendance record${p.attendanceCount === 1 ? '' : 's'}`
+                      : 'No attendance records'}
+                  </div>
+                </div>
+              </>
             )}
-            <div className="text-[9px] text-slate-500 dark:text-zinc-400 mt-1 border-t border-slate-100 dark:border-zinc-800 pt-1 space-y-0.5">
-              <div>
-                {p.actualCount > 0
-                  ? `${p.actualCount} ${p.actualCount === 1 ? 'assessment' : 'assessments'} logged`
-                  : 'No assessments logged'}
-              </div>
-              <div>
-                {(p.attendanceCount ?? 0) > 0
-                  ? `${p.attendanceCount} attendance record${p.attendanceCount === 1 ? '' : 's'}`
-                  : 'No attendance records'}
-              </div>
-            </div>
           </div>
         );
       })()}
@@ -535,6 +713,7 @@ export const AdminHome: React.FC = () => {
   const [trendFilter, setTrendFilter] = useState<TrendFilter>('week');
   const [trendPage, setTrendPage] = useState<number>(0);
   const [selectedTutorId, setSelectedTutorId] = useState<string>('all');
+  const [highlightedTutorId, setHighlightedTutorId] = useState<string | null>(null);
   const [selectedClass, setSelectedClass] = useState<string>('all');
   const [isTutorMenuOpen, setIsTutorMenuOpen] = useState(false);
   const [isClassMenuOpen, setIsClassMenuOpen] = useState(false);
@@ -837,6 +1016,55 @@ export const AdminHome: React.FC = () => {
     });
   }, [filteredStudents, grades, attendance, trendFilter, adminMilestone, trendPage]);
 
+  // Per-tutor intersecting trend lines (varying shades of blue) when consolidated ("ALL TUTORS")
+  const multiTutorTrendSeries = useMemo<AdminTutorSeries[]>(() => {
+    if (selectedTutorId !== 'all' || tutors.length === 0) return [];
+
+    const sortedTutors = [...tutors].sort((a, b) => {
+      const nameA = (a.full_name || `${a.first_name || ''} ${a.last_name || ''}`).trim().toUpperCase();
+      const nameB = (b.full_name || `${b.first_name || ''} ${b.last_name || ''}`).trim().toUpperCase();
+      return nameA.localeCompare(nameB);
+    });
+
+    const result: AdminTutorSeries[] = [];
+    sortedTutors.forEach((tutor) => {
+      const tutorStudents = students.filter((s) =>
+        isStudentMatchingChartFilters(s, {
+          tutorId: String(tutor.id),
+          aralLevel: 'all',
+          subject: 'all',
+          classCohort: selectedClass,
+        })
+      );
+      if (tutorStudents.length === 0) return;
+
+      const points = buildCompositeTrendPoints({
+        students: tutorStudents,
+        grades,
+        attendanceLogs: attendance,
+        trendFilter,
+        trendPage,
+        activeMilestone: adminMilestone,
+      });
+
+      const hasAnyValue = points.some((p) => p.value !== null);
+      if (!hasAnyValue) return;
+
+      const fullName = (tutor.full_name || `${tutor.first_name || ''} ${tutor.last_name || ''}`).trim();
+      const shortName = formatTutorShortLabel(tutor);
+
+      result.push({
+        id: String(tutor.id),
+        name: fullName || shortName,
+        shortName,
+        color: TUTOR_BLUE_PALETTE[result.length % TUTOR_BLUE_PALETTE.length],
+        data: points,
+      });
+    });
+
+    return result;
+  }, [selectedTutorId, selectedClass, tutors, students, grades, attendance, trendFilter, trendPage, adminMilestone]);
+
   const validTrendValues = useMemo(
     () => chartTrendData.map((d) => d.value).filter((v): v is number => v !== null),
     [chartTrendData]
@@ -963,44 +1191,33 @@ export const AdminHome: React.FC = () => {
     return 'bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-zinc-700';
   }, [isWindowOpen, tutors.length, conductedCount]);
 
+  const milestoneShortLabel =
+    adminMilestone === 'ARAL Summer Assessment'
+      ? 'SUMMER'
+      : adminMilestone.toUpperCase();
+
   // ─── Loading Skeleton ────────────────────────────────────────────────────────
   if (isLoading) {
     return (
       <div className="flex flex-col gap-3 data-loaded-content w-full min-w-0 max-w-full">
-        {/* Row 1 Skeleton: 3 Multi-Layer Top KPI Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 shrink-0">
-          {/* Card 1 Skeleton: 2 layers (Total Students & High Risk) */}
-          <div className="rounded-md border border-gray-200 dark:border-[#1A1A1A] bg-white dark:bg-[#111111] overflow-hidden h-[116px] sm:h-[120px] animate-pulse divide-y divide-gray-100 dark:divide-[#1A1A1A] flex flex-col justify-between shadow-sm">
-            {[1, 2].map((i) => (
-              <div key={i} className="flex-1 flex items-center justify-between px-3.5 py-2">
-                <div className="h-2.5 w-24 rounded bg-gray-200 dark:bg-gray-800" />
-                <div className="h-5 w-12 rounded bg-gray-200 dark:bg-gray-800" />
-              </div>
-            ))}
-          </div>
-          {/* Card 2 Skeleton: 4 layers (Tutors, Faculty, Principal, Admin) */}
-          <div className="rounded-md border border-gray-200 dark:border-[#1A1A1A] bg-white dark:bg-[#111111] overflow-hidden h-[116px] sm:h-[120px] animate-pulse divide-y divide-gray-100 dark:divide-[#1A1A1A] flex flex-col justify-between shadow-sm">
-            {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="flex-1 flex items-center justify-between px-3.5 py-1">
-                <div className="h-2 w-20 rounded bg-gray-200 dark:bg-gray-800" />
-                <div className="h-3.5 w-8 rounded bg-gray-200 dark:bg-gray-800" />
-              </div>
-            ))}
-          </div>
-          {/* Card 3 Skeleton: 3 layers (Attendance, Score, Composite) */}
-          <div className="rounded-md border border-gray-200 dark:border-[#1A1A1A] bg-white dark:bg-[#111111] overflow-hidden h-[116px] sm:h-[120px] animate-pulse divide-y divide-gray-100 dark:divide-[#1A1A1A] flex flex-col justify-between shadow-sm">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="flex-1 flex items-center justify-between px-3.5 py-1.5">
-                <div className="h-2.5 w-28 rounded bg-gray-200 dark:bg-gray-800" />
-                <div className="h-4 w-10 rounded bg-gray-200 dark:bg-gray-800" />
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Row 2 Skeleton: Main Section */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
           <div className="lg:col-span-9 xl:col-span-9 flex flex-col gap-3">
+            {/* 2 Multi-Layer Top KPI Cards Skeleton */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 shrink-0">
+              {[1, 2].map((card) => (
+                <div
+                  key={card}
+                  className="rounded-md border border-gray-200 dark:border-[#1A1A1A] bg-white dark:bg-[#111111] overflow-hidden h-[156px] animate-pulse divide-y divide-gray-100 dark:divide-[#1A1A1A] flex flex-col justify-between shadow-sm"
+                >
+                  {[1, 2, 3, 4, 5].map((i) => (
+                    <div key={i} className="flex-1 flex items-center justify-between px-3.5 py-1.5">
+                      <div className="h-2.5 w-28 rounded bg-gray-200 dark:bg-gray-800" />
+                      {i > 1 && <div className="h-3.5 w-10 rounded bg-gray-200 dark:bg-gray-800" />}
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
             <div className="bg-white dark:bg-[#111111] border border-gray-200 dark:border-[#1A1A1A] rounded-md p-4 animate-pulse min-h-[380px] shadow-sm flex flex-col justify-between">
               <div className="h-4 w-56 rounded bg-gray-200 dark:bg-gray-800" />
               <div className="my-4 flex-1 bg-gray-50/60 dark:bg-[#111111] rounded-lg min-h-[200px]" />
@@ -1012,10 +1229,10 @@ export const AdminHome: React.FC = () => {
             </div>
           </div>
           <div className="lg:col-span-3 xl:col-span-3 flex flex-col gap-3">
-            <div className="bg-white dark:bg-[#111111] border border-gray-200 dark:border-[#1A1A1A] rounded-md p-4 animate-pulse min-h-[380px] shadow-sm">
+            <div className="bg-white dark:bg-[#111111] border border-gray-200 dark:border-[#1A1A1A] rounded-md p-4 animate-pulse flex-1 min-h-[540px] shadow-sm">
               <div className="h-4 w-32 rounded bg-gray-200 dark:bg-gray-800 mb-3" />
               <div className="space-y-2">
-                {[1, 2, 3, 4, 5].map((k) => (
+                {[1, 2, 3, 4, 5, 6, 7].map((k) => (
                   <div key={k} className="h-10 rounded bg-gray-50 dark:bg-[#111111]" />
                 ))}
               </div>
@@ -1050,153 +1267,312 @@ export const AdminHome: React.FC = () => {
   // ─── Main Render ─────────────────────────────────────────────────────────────
   return (
     <div className="flex flex-col gap-3 data-loaded-content w-full min-w-0 max-w-full">
-      {/* ── 1. Top Summary KPI Cards (3 Multi-Layer Containers) ─────────────── */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 shrink-0 w-full min-w-0 max-w-full">
-        {/* Container 1: TOTAL STUDENTS & OVERALL HIGH RISK STUDENTS (2 Layers) */}
-        <div className="flex flex-col justify-between divide-y divide-gray-100 dark:divide-[#1A1A1A] rounded-md border border-gray-200 dark:border-[#1A1A1A] bg-white dark:bg-[#111111] overflow-hidden h-[116px] sm:h-[120px] w-full min-w-0 shadow-sm">
-          <Link
-            to={studentPath}
-            className="flex-1 flex items-center justify-between px-3.5 py-2 hover:bg-gray-50/60 dark:hover:bg-white/[0.03] transition-colors focus-visible:outline-none focus-visible:ring-inset focus-visible:ring-1 focus-visible:ring-[var(--brand)] min-w-0"
-          >
-            <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-slate-500 truncate mr-2">
-              TOTAL STUDENTS
-            </p>
-            <p className="text-base sm:text-lg font-extrabold tracking-tight text-gray-900 dark:text-slate-100 shrink-0">
-              <AnimatedCounter value={totalStudentsCount} />
-            </p>
-          </Link>
-          <Link
-            to={studentPath}
-            className="flex-1 flex items-center justify-between px-3.5 py-2 hover:bg-gray-50/60 dark:hover:bg-white/[0.03] transition-colors focus-visible:outline-none focus-visible:ring-inset focus-visible:ring-1 focus-visible:ring-[var(--brand)] min-w-0"
-          >
-            <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-slate-500 truncate mr-2">
-              OVERALL HIGH RISK STUDENTS
-            </p>
-            <p className="text-base sm:text-lg font-extrabold text-risk-high shrink-0">
-              <AnimatedCounter value={highRiskStudents.length} />
-            </p>
-          </Link>
-        </div>
-
-        {/* Container 2: TUTORS, FACULTY, PRINCIPAL, & ADMIN (4 Layers) */}
-        <div className="flex flex-col justify-between divide-y divide-gray-100 dark:divide-[#1A1A1A] rounded-md border border-gray-200 dark:border-[#1A1A1A] bg-white dark:bg-[#111111] overflow-hidden h-[116px] sm:h-[120px] w-full min-w-0 shadow-sm">
-          <Link
-            to={user?.is_superuser ? "/superadmin/tutors" : "/admin/tutors"}
-            className="flex-1 flex items-center justify-between px-3.5 py-1 hover:bg-gray-50/60 dark:hover:bg-white/[0.03] transition-colors focus-visible:outline-none focus-visible:ring-inset focus-visible:ring-1 focus-visible:ring-[var(--brand)] min-w-0"
-          >
-            <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-slate-500 truncate mr-2">
-              TUTORS
-            </p>
-            <p className="text-xs sm:text-sm font-extrabold text-gray-900 dark:text-slate-100 shrink-0">
-              <AnimatedCounter value={totalTutorsCount} />
-            </p>
-          </Link>
-          <Link
-            to={user?.is_superuser ? "/superadmin/principals" : "/admin/principals"}
-            className="flex-1 flex items-center justify-between px-3.5 py-1 hover:bg-gray-50/60 dark:hover:bg-white/[0.03] transition-colors focus-visible:outline-none focus-visible:ring-inset focus-visible:ring-1 focus-visible:ring-[var(--brand)] min-w-0"
-          >
-            <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-slate-500 truncate mr-2">
-              PRINCIPAL
-            </p>
-            <p className="text-xs sm:text-sm font-extrabold text-gray-900 dark:text-slate-100 shrink-0">
-              <AnimatedCounter value={totalPrincipalsCount} />
-            </p>
-          </Link>
-          <Link
-            to={user?.is_superuser ? "/superadmin/admins" : "/admin/admins"}
-            className="flex-1 flex items-center justify-between px-3.5 py-1 hover:bg-gray-50/60 dark:hover:bg-white/[0.03] transition-colors focus-visible:outline-none focus-visible:ring-inset focus-visible:ring-1 focus-visible:ring-[var(--brand)] min-w-0"
-          >
-            <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-slate-500 truncate mr-2">
-              ADMIN
-            </p>
-            <p className="text-xs sm:text-sm font-extrabold text-gray-900 dark:text-slate-100 shrink-0">
-              <AnimatedCounter value={totalAdminsCount} />
-            </p>
-          </Link>
-        </div>
-
-        {/* Container 3: OVERALL AVERAGE ATTENDANCE, OVERALL AVERAGE SCORE, OVERALL COMPOSITE SCORE (3 Layers) */}
-        <div className="flex flex-col justify-between divide-y divide-gray-100 dark:divide-[#1A1A1A] rounded-md border border-gray-200 dark:border-[#1A1A1A] bg-white dark:bg-[#111111] overflow-hidden h-[116px] sm:h-[120px] w-full min-w-0 shadow-sm">
-          <div className="flex-1 flex items-center justify-between px-3.5 py-1.5 min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-slate-500 truncate mr-2">
-              OVERALL AVERAGE ATTENDANCE RATE
-            </p>
-            <p
-              className={`text-xs sm:text-sm font-extrabold shrink-0 ${
-                !hasAttendanceData
-                  ? 'text-gray-400 dark:text-slate-500'
-                  : overallAttendanceRate >= 81
-                  ? 'text-risk-low'
-                  : overallAttendanceRate >= 75
-                  ? 'text-risk-moderate'
-                  : 'text-risk-high'
-              }`}
-            >
-              {!hasAttendanceData ? '—' : <AnimatedCounter value={overallAttendanceRate} suffix="%" />}
-            </p>
-          </div>
-          <Link
-            to={evaluationPath}
-            className="flex-1 flex items-center justify-between px-3.5 py-1.5 hover:bg-gray-50/60 dark:hover:bg-white/[0.03] transition-colors focus-visible:outline-none focus-visible:ring-inset focus-visible:ring-1 focus-visible:ring-[var(--brand)] min-w-0"
-          >
-            <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-slate-500 truncate mr-2">
-              OVERALL AVERAGE SCORE RATE
-            </p>
-            <p
-              className={`text-xs sm:text-sm font-extrabold shrink-0 ${
-                !hasScoreData
-                  ? 'text-gray-400 dark:text-slate-500'
-                  : overallAvgScore >= 81
-                  ? 'text-risk-low'
-                  : overallAvgScore >= 75
-                  ? 'text-risk-moderate'
-                  : 'text-risk-high'
-              }`}
-            >
-              {!hasScoreData ? '—' : <AnimatedCounter value={overallAvgScore} decimals={overallAvgScore % 1 !== 0 ? 1 : 0} suffix="%" />}
-            </p>
-          </Link>
-          <Link
-            to={evaluationPath}
-            className="flex-1 flex items-center justify-between px-3.5 py-1.5 hover:bg-gray-50/60 dark:hover:bg-white/[0.03] transition-colors focus-visible:outline-none focus-visible:ring-inset focus-visible:ring-1 focus-visible:ring-[var(--brand)] min-w-0"
-          >
-            <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-slate-500 truncate mr-2">
-              OVERALL COMPOSITE RATING
-            </p>
-            <p
-              className={`text-xs sm:text-sm font-extrabold shrink-0 ${
-                overallCompositeScore === 0
-                  ? 'text-gray-400 dark:text-slate-500'
-                  : overallCompositeScore >= RISK_THRESHOLDS.lowMinComposite
-                  ? 'text-risk-low'
-                  : overallCompositeScore >= RISK_THRESHOLDS.moderateMinComposite
-                  ? 'text-risk-moderate'
-                  : 'text-risk-high'
-              }`}
-            >
-              {overallCompositeScore > 0 ? <AnimatedCounter value={overallCompositeScore} decimals={overallCompositeScore % 1 !== 0 ? 1 : 0} suffix="%" /> : '—'}
-            </p>
-          </Link>
-        </div>
-      </div>
-
-      {/* ── 3. Main Section: Trend Chart (Left) & Tutor Assessment Status (Right) */}
+      {/* ── Main Section: Summary Cards + Trend Chart (Left 9 cols) & Full-Height Submission Status (Right 3 cols) ── */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch w-full min-w-0 max-w-full">
-        {/* ── Left Column (9 cols on lg & xl: ~75% width): PNAHS ARAL PERFORMANCE TREND CHART ── */}
+        {/* ── Left Column (9 cols on lg & xl): 2 Top Summary Panels + Performance Trend Chart ── */}
         <div ref={leftColRef} className="lg:col-span-9 xl:col-span-9 flex flex-col gap-3 w-full min-w-0 max-w-full">
+          {/* ── 1. Top Summary KPI Cards (2 Titled 4-Row Containers) ────────── */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 shrink-0 w-full min-w-0 max-w-full">
+            {/* Container 1: CURRENT TOTAL USERS (Students, Tutors, Principal, Admin) */}
+            <div className="flex flex-col rounded-md border border-gray-200 dark:border-[#1A1A1A] bg-white dark:bg-[#111111] overflow-hidden min-h-[156px] w-full min-w-0 shadow-sm">
+              <div className="px-3.5 py-1.5 bg-gray-50/80 dark:bg-[#161616] border-b border-gray-100 dark:border-[#1A1A1A] shrink-0">
+                <h2 className="text-[10.5px] font-bold uppercase tracking-wider text-gray-700 dark:text-slate-200 truncate">
+                  CURRENT TOTAL USERS
+                </h2>
+              </div>
+              <div className="flex-1 flex flex-col justify-between divide-y divide-gray-100 dark:divide-[#1A1A1A]">
+                <Link
+                  to={studentPath}
+                  className="flex-1 flex items-center justify-between px-3.5 py-1.5 hover:bg-gray-50/60 dark:hover:bg-white/[0.03] transition-colors focus-visible:outline-none focus-visible:ring-inset focus-visible:ring-1 focus-visible:ring-[var(--brand)] min-w-0"
+                >
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-slate-500 truncate mr-2">
+                    TOTAL STUDENTS
+                  </p>
+                  <p className="text-xs sm:text-sm font-extrabold tracking-tight text-gray-900 dark:text-slate-100 shrink-0 tabular-nums">
+                    <AnimatedCounter value={totalStudentsCount} />
+                  </p>
+                </Link>
+                <Link
+                  to={user?.is_superuser ? "/superadmin/tutors" : "/admin/tutors"}
+                  className="flex-1 flex items-center justify-between px-3.5 py-1.5 hover:bg-gray-50/60 dark:hover:bg-white/[0.03] transition-colors focus-visible:outline-none focus-visible:ring-inset focus-visible:ring-1 focus-visible:ring-[var(--brand)] min-w-0"
+                >
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-slate-500 truncate mr-2">
+                    TOTAL TUTORS
+                  </p>
+                  <p className="text-xs sm:text-sm font-extrabold text-gray-900 dark:text-slate-100 shrink-0 tabular-nums">
+                    <AnimatedCounter value={totalTutorsCount} />
+                  </p>
+                </Link>
+                <Link
+                  to={user?.is_superuser ? "/superadmin/principals" : "/admin/principals"}
+                  className="flex-1 flex items-center justify-between px-3.5 py-1.5 hover:bg-gray-50/60 dark:hover:bg-white/[0.03] transition-colors focus-visible:outline-none focus-visible:ring-inset focus-visible:ring-1 focus-visible:ring-[var(--brand)] min-w-0"
+                >
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-slate-500 truncate mr-2">
+                    TOTAL PRINCIPALS
+                  </p>
+                  <p className="text-xs sm:text-sm font-extrabold text-gray-900 dark:text-slate-100 shrink-0 tabular-nums">
+                    <AnimatedCounter value={totalPrincipalsCount} />
+                  </p>
+                </Link>
+                <Link
+                  to={user?.is_superuser ? "/superadmin/admins" : "/admin/admins"}
+                  className="flex-1 flex items-center justify-between px-3.5 py-1.5 hover:bg-gray-50/60 dark:hover:bg-white/[0.03] transition-colors focus-visible:outline-none focus-visible:ring-inset focus-visible:ring-1 focus-visible:ring-[var(--brand)] min-w-0"
+                >
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-slate-500 truncate mr-2">
+                    TOTAL ADMINS
+                  </p>
+                  <p className="text-xs sm:text-sm font-extrabold text-gray-900 dark:text-slate-100 shrink-0 tabular-nums">
+                    <AnimatedCounter value={totalAdminsCount} />
+                  </p>
+                </Link>
+              </div>
+            </div>
+
+            {/* Container 2: CURRENT STATUS OF THE ARAL PROGRAM (Attendance, Score, Composite, High Risk) */}
+            <div className="flex flex-col rounded-md border border-gray-200 dark:border-[#1A1A1A] bg-white dark:bg-[#111111] overflow-hidden min-h-[156px] w-full min-w-0 shadow-sm">
+              <div className="px-3.5 py-1.5 bg-gray-50/80 dark:bg-[#161616] border-b border-gray-100 dark:border-[#1A1A1A] shrink-0">
+                <h2 className="text-[10.5px] font-bold uppercase tracking-wider text-gray-700 dark:text-slate-200 truncate">
+                  CURRENT STATUS OF THE ARAL PROGRAM
+                </h2>
+              </div>
+              <div className="flex-1 flex flex-col justify-between divide-y divide-gray-100 dark:divide-[#1A1A1A]">
+                <div className="flex-1 flex items-center justify-between px-3.5 py-1.5 min-w-0">
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-slate-500 truncate mr-2">
+                    OVERALL AVERAGE ATTENDANCE RATE
+                  </p>
+                  <p
+                    className={`text-xs sm:text-sm font-extrabold shrink-0 tabular-nums ${
+                      !hasAttendanceData
+                        ? 'text-gray-400 dark:text-slate-500'
+                        : overallAttendanceRate >= 81
+                        ? 'text-risk-low'
+                        : overallAttendanceRate >= 75
+                        ? 'text-risk-moderate'
+                        : 'text-risk-high'
+                    }`}
+                  >
+                    {!hasAttendanceData ? '—' : <AnimatedCounter value={overallAttendanceRate} suffix="%" />}
+                  </p>
+                </div>
+                <Link
+                  to={evaluationPath}
+                  className="flex-1 flex items-center justify-between px-3.5 py-1.5 hover:bg-gray-50/60 dark:hover:bg-white/[0.03] transition-colors focus-visible:outline-none focus-visible:ring-inset focus-visible:ring-1 focus-visible:ring-[var(--brand)] min-w-0"
+                >
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-slate-500 truncate mr-2">
+                    OVERALL AVERAGE SCORE RATE
+                  </p>
+                  <p
+                    className={`text-xs sm:text-sm font-extrabold shrink-0 tabular-nums ${
+                      !hasScoreData
+                        ? 'text-gray-400 dark:text-slate-500'
+                        : overallAvgScore >= 81
+                        ? 'text-risk-low'
+                        : overallAvgScore >= 75
+                        ? 'text-risk-moderate'
+                        : 'text-risk-high'
+                    }`}
+                  >
+                    {!hasScoreData ? '—' : <AnimatedCounter value={overallAvgScore} decimals={overallAvgScore % 1 !== 0 ? 1 : 0} suffix="%" />}
+                  </p>
+                </Link>
+                <Link
+                  to={evaluationPath}
+                  className="flex-1 flex items-center justify-between px-3.5 py-1.5 hover:bg-gray-50/60 dark:hover:bg-white/[0.03] transition-colors focus-visible:outline-none focus-visible:ring-inset focus-visible:ring-1 focus-visible:ring-[var(--brand)] min-w-0"
+                >
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-slate-500 truncate mr-2">
+                    OVERALL COMPOSITE RATING
+                  </p>
+                  <p
+                    className={`text-xs sm:text-sm font-extrabold shrink-0 tabular-nums ${
+                      overallCompositeScore === 0
+                        ? 'text-gray-400 dark:text-slate-500'
+                        : overallCompositeScore >= RISK_THRESHOLDS.lowMinComposite
+                        ? 'text-risk-low'
+                        : overallCompositeScore >= RISK_THRESHOLDS.moderateMinComposite
+                        ? 'text-risk-moderate'
+                        : 'text-risk-high'
+                    }`}
+                  >
+                    {overallCompositeScore > 0 ? <AnimatedCounter value={overallCompositeScore} decimals={overallCompositeScore % 1 !== 0 ? 1 : 0} suffix="%" /> : '—'}
+                  </p>
+                </Link>
+                <Link
+                  to={studentPath}
+                  className="flex-1 flex items-center justify-between px-3.5 py-1.5 hover:bg-gray-50/60 dark:hover:bg-white/[0.03] transition-colors focus-visible:outline-none focus-visible:ring-inset focus-visible:ring-1 focus-visible:ring-[var(--brand)] min-w-0"
+                >
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-risk-high truncate mr-2">
+                    TOTAL HIGH RISK STUDENTS
+                  </p>
+                  <p className="text-xs sm:text-sm font-extrabold text-risk-high shrink-0 tabular-nums">
+                    <AnimatedCounter value={highRiskStudents.length} />
+                  </p>
+                </Link>
+              </div>
+            </div>
+          </div>
+
           <div className="bg-white dark:bg-[#111111] border border-gray-200 dark:border-[#1A1A1A] rounded-md p-3.5 sm:p-4 flex flex-col w-full min-w-0 max-w-full shadow-sm">
-            {/* ── Row 1: Card Title & Period Toggles ── */}
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3 shrink-0 pb-2.5 sm:pb-3 border-b border-gray-100 dark:border-[#1A1A1A] min-w-0">
-              <div className="min-w-0">
-                <h3 className="text-[11px] sm:text-sm font-bold text-gray-900 dark:text-slate-100 uppercase tracking-tight truncate">
-                  {selectedTutorObj
-                    ? `${(selectedTutorObj.first_name || selectedTutorObj.full_name?.split(' ')[0] || '').trim().toUpperCase()}'S STUDENTS PERFORMANCE TREND`
-                    : 'PNAHS ARAL PERFORMANCE TREND'}
-                </h3>
+            {/* ── Row 1: Card Title ── */}
+            <div className="shrink-0 pb-2 border-b border-gray-100 dark:border-[#1A1A1A] min-w-0">
+              <h3 className="text-[11px] sm:text-sm font-bold text-gray-900 dark:text-slate-100 uppercase tracking-tight truncate">
+                {selectedTutorObj
+                  ? `${(selectedTutorObj.first_name || selectedTutorObj.full_name?.split(' ')[0] || '').trim().toUpperCase()}'S STUDENTS PERFORMANCE TREND`
+                  : 'PNAHS ARAL PERFORMANCE TREND'}
+              </h3>
+            </div>
+
+            {/* ── Row 2: All Filters in One Line (Tutor & Class Dropdowns + Date Period Filters) ── */}
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2 pt-2.5 pb-1 w-full relative z-30">
+              {/* Left: Tutor & Class Filter Dropdowns */}
+              <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap sm:flex-nowrap">
+                {/* Tutor Filter Dropdown */}
+                <div className={`relative min-w-[125px] flex-1 sm:flex-initial sm:w-[165px] ${isTutorMenuOpen ? 'z-50' : 'z-20'}`} ref={tutorDropdownRef}>
+                  <button
+                    type="button"
+                    aria-label="Filter by Tutor"
+                    aria-haspopup="listbox"
+                    aria-expanded={isTutorMenuOpen}
+                    onClick={() => {
+                      setIsTutorMenuOpen((prev) => !prev);
+                      setIsClassMenuOpen(false);
+                    }}
+                    className="flex h-8 w-full items-center justify-between gap-1.5 rounded-xl border border-gray-200 bg-gray-50 dark:border-[#1A1A1A] dark:bg-[#111111] px-2.5 text-[10px] sm:text-[11px] font-bold uppercase tracking-normal text-gray-700 dark:text-slate-200 transition hover:border-gray-300 dark:hover:border-[#262626] focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/20 cursor-pointer shadow-2xs"
+                  >
+                    <span className="truncate">{selectedTutorLabel}</span>
+                    <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-gray-400 transition-transform ${isTutorMenuOpen ? 'rotate-180' : ''}`} />
+                  </button>
+                  {isTutorMenuOpen && (
+                    <div
+                      className="absolute left-0 top-full z-50 mt-1 w-56 sm:w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-gray-200 bg-white dark:border-[#1A1A1A] dark:bg-[#0A0A0A] shadow-xl overflow-hidden"
+                    >
+                      <div
+                        className="max-h-60 overflow-y-auto dropdown-scroll p-1.5"
+                        role="listbox"
+                      >
+                        <button
+                          type="button"
+                          role="option"
+                          aria-selected={selectedTutorId === 'all'}
+                          onClick={() => {
+                            setSelectedTutorId('all');
+                            setTrendPage(0);
+                            setIsTutorMenuOpen(false);
+                          }}
+                          className={`block w-full truncate rounded-lg px-3 py-2 text-left text-xs font-semibold transition cursor-pointer ${
+                            selectedTutorId === 'all'
+                              ? 'bg-[var(--brand)] text-white'
+                              : 'text-gray-700 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-[#1A1A1A]'
+                          }`}
+                        >
+                          ALL TUTORS
+                        </button>
+                        {[...tutors]
+                          .sort((a, b) => {
+                            const nameA = (a.full_name || `${a.first_name} ${a.last_name}`).trim().toUpperCase();
+                            const nameB = (b.full_name || `${b.first_name} ${b.last_name}`).trim().toUpperCase();
+                            return nameA.localeCompare(nameB);
+                          })
+                          .map((tutor) => {
+                            const isSel = String(selectedTutorId) === String(tutor.id);
+                            const fullName = (tutor.full_name || `${tutor.first_name} ${tutor.last_name}`).trim().toUpperCase();
+                            return (
+                              <button
+                                key={tutor.id}
+                                type="button"
+                                role="option"
+                                aria-selected={isSel}
+                                onClick={() => {
+                                  setSelectedTutorId(String(tutor.id));
+                                  setTrendPage(0);
+                                  setIsTutorMenuOpen(false);
+                                }}
+                                className={`block w-full truncate rounded-lg px-3 py-2 text-left text-xs font-semibold transition cursor-pointer ${
+                                  isSel
+                                    ? 'bg-[var(--brand)] text-white'
+                                    : 'text-gray-700 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-[#1A1A1A]'
+                                }`}
+                              >
+                                {fullName}
+                              </button>
+                            );
+                          })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Class Filter Dropdown (defaults to ALL CLASSES, filled with tutor's classes once selected) */}
+                <div className={`relative min-w-[120px] flex-1 sm:flex-initial sm:w-[155px] ${isClassMenuOpen ? 'z-50' : 'z-20'}`} ref={classDropdownRef}>
+                  <button
+                    type="button"
+                    aria-label="Filter by Class"
+                    aria-haspopup="listbox"
+                    aria-expanded={isClassMenuOpen}
+                    onClick={() => {
+                      setIsClassMenuOpen((prev) => !prev);
+                      setIsTutorMenuOpen(false);
+                    }}
+                    className="flex h-8 w-full items-center justify-between gap-1.5 rounded-xl border border-gray-200 bg-gray-50 dark:border-[#1A1A1A] dark:bg-[#111111] px-2.5 text-[10px] sm:text-[11px] font-bold uppercase tracking-normal text-gray-700 dark:text-slate-200 transition hover:border-gray-300 dark:hover:border-[#262626] focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/20 cursor-pointer shadow-2xs"
+                  >
+                    <span className="truncate">{selectedClassLabel}</span>
+                    <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-gray-400 transition-transform ${isClassMenuOpen ? 'rotate-180' : ''}`} />
+                  </button>
+                  {isClassMenuOpen && (
+                    <div
+                      className="absolute right-0 sm:left-0 top-full z-50 mt-1 w-56 sm:w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-gray-200 bg-white dark:border-[#1A1A1A] dark:bg-[#0A0A0A] shadow-xl overflow-hidden"
+                    >
+                      <div
+                        className="max-h-60 overflow-y-auto dropdown-scroll p-1.5"
+                        role="listbox"
+                      >
+                        <button
+                          type="button"
+                          role="option"
+                          aria-selected={selectedClass === 'all'}
+                          onClick={() => {
+                            setSelectedClass('all');
+                            setTrendPage(0);
+                            setIsClassMenuOpen(false);
+                          }}
+                          className={`block w-full truncate rounded-lg px-3 py-2 text-left text-xs font-semibold transition cursor-pointer ${
+                            selectedClass === 'all'
+                              ? 'bg-[var(--brand)] text-white'
+                              : 'text-gray-700 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-[#1A1A1A]'
+                          }`}
+                        >
+                          ALL CLASSES
+                        </button>
+                        {chartClasses.map((cls) => {
+                          const isSel = selectedClass === cls;
+                          return (
+                            <button
+                              key={cls}
+                              type="button"
+                              role="option"
+                              aria-selected={isSel}
+                              onClick={() => {
+                                setSelectedClass(cls);
+                                setTrendPage(0);
+                                setIsClassMenuOpen(false);
+                              }}
+                              className={`block w-full truncate rounded-lg px-3 py-2 text-left text-xs font-semibold transition cursor-pointer ${
+                                isSel
+                                  ? 'bg-[var(--brand)] text-white'
+                                  : 'text-gray-700 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-[#1A1A1A]'
+                              }`}
+                            >
+                              {cls}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
 
-              <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 w-full sm:w-auto shrink-0 flex-nowrap">
-                {/* Period Toggles (DAY / WEEK / MONTH) */}
+              {/* Right: Period Toggles (DAY / WEEK / MONTH) + Date Range Navigation */}
+              <div className="flex items-center justify-between md:justify-end gap-1.5 sm:gap-2 w-full md:w-auto shrink-0 flex-nowrap">
                 <SlidingPeriodToggle
                   options={['day', 'week', 'month'] as const}
                   value={trendFilter}
@@ -1205,9 +1581,8 @@ export const AdminHome: React.FC = () => {
                     setTrendPage(0);
                   }}
                   ariaLabel="Performance trend period"
-                  buttonClassName="px-1.5 sm:px-3.5 py-1 sm:py-1.5 text-[9px] sm:text-[10px]"
+                  buttonClassName="px-1.5 sm:px-3 py-1 sm:py-1.5 text-[9px] sm:text-[10px]"
                 />
-                {/* Period navigation arrows */}
                 <div className="flex items-center gap-0.5 rounded-md bg-gray-100 p-0.5 dark:bg-[#111111] shrink-0" role="group" aria-label="Scroll between previous and present records">
                   <button
                     type="button"
@@ -1236,158 +1611,53 @@ export const AdminHome: React.FC = () => {
               </div>
             </div>
 
-            {/* ── Row 2: Filter Controls Bar (Tutor Dropdown and Handled Classes Dropdown) ── */}
-            <div className="flex items-center gap-2 pt-2.5 pb-1 flex-wrap w-full relative z-30">
-              {/* Tutor Filter Dropdown */}
-              <div className={`relative min-w-[130px] flex-1 max-w-[220px] ${isTutorMenuOpen ? 'z-50' : 'z-20'}`} ref={tutorDropdownRef}>
-                <button
-                  type="button"
-                  aria-label="Filter by Tutor"
-                  aria-haspopup="listbox"
-                  aria-expanded={isTutorMenuOpen}
-                  onClick={() => {
-                    setIsTutorMenuOpen((prev) => !prev);
-                    setIsClassMenuOpen(false);
-                  }}
-                  className="flex h-8 w-full items-center justify-between gap-1.5 sm:gap-2 rounded-xl border border-gray-200 bg-gray-50 dark:border-[#1A1A1A] dark:bg-[#111111] px-2.5 text-[10px] sm:text-[11px] font-bold uppercase tracking-normal text-gray-700 dark:text-slate-200 transition hover:border-gray-300 dark:hover:border-[#262626] focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/20 cursor-pointer shadow-2xs"
-                >
-                  <span className="truncate">{selectedTutorLabel}</span>
-                  <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-gray-400 transition-transform ${isTutorMenuOpen ? 'rotate-180' : ''}`} />
-                </button>
-                {isTutorMenuOpen && (
-                  <div
-                    className="absolute left-0 top-full z-50 mt-1 w-56 sm:w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-gray-200 bg-white dark:border-[#1A1A1A] dark:bg-[#0A0A0A] shadow-xl overflow-hidden"
-                  >
-                    <div
-                      className="max-h-60 overflow-y-auto dropdown-scroll p-1.5"
-                      role="listbox"
-                    >
-                      <button
-                        type="button"
-                        role="option"
-                        aria-selected={selectedTutorId === 'all'}
-                        onClick={() => {
-                          setSelectedTutorId('all');
-                          setTrendPage(0);
-                          setIsTutorMenuOpen(false);
-                        }}
-                        className={`block w-full truncate rounded-lg px-3 py-2 text-left text-xs font-semibold transition cursor-pointer ${
-                          selectedTutorId === 'all'
-                            ? 'bg-[var(--brand)] text-white'
-                            : 'text-gray-700 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-[#1A1A1A]'
-                        }`}
-                      >
-                        ALL TUTORS
-                      </button>
-                      {[...tutors]
-                        .sort((a, b) => {
-                          const nameA = (a.full_name || `${a.first_name} ${a.last_name}`).trim().toUpperCase();
-                          const nameB = (b.full_name || `${b.first_name} ${b.last_name}`).trim().toUpperCase();
-                          return nameA.localeCompare(nameB);
-                        })
-                        .map((tutor) => {
-                          const isSel = String(selectedTutorId) === String(tutor.id);
-                          const fullName = (tutor.full_name || `${tutor.first_name} ${tutor.last_name}`).trim().toUpperCase();
-                          return (
-                            <button
-                              key={tutor.id}
-                              type="button"
-                              role="option"
-                              aria-selected={isSel}
-                              onClick={() => {
-                                setSelectedTutorId(String(tutor.id));
-                                setTrendPage(0);
-                                setIsTutorMenuOpen(false);
-                              }}
-                              className={`block w-full truncate rounded-lg px-3 py-2 text-left text-xs font-semibold transition cursor-pointer ${
-                                isSel
-                                  ? 'bg-[var(--brand)] text-white'
-                                  : 'text-gray-700 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-[#1A1A1A]'
-                              }`}
-                            >
-                              {fullName}
-                            </button>
-                          );
-                        })}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Class Filter Dropdown (defaults to ALL CLASSES, filled with tutor's classes once selected) */}
-              <div className={`relative min-w-[130px] flex-1 max-w-[220px] ${isClassMenuOpen ? 'z-50' : 'z-20'}`} ref={classDropdownRef}>
-                <button
-                  type="button"
-                  aria-label="Filter by Class"
-                  aria-haspopup="listbox"
-                  aria-expanded={isClassMenuOpen}
-                  onClick={() => {
-                    setIsClassMenuOpen((prev) => !prev);
-                    setIsTutorMenuOpen(false);
-                  }}
-                  className="flex h-8 w-full items-center justify-between gap-1.5 sm:gap-2 rounded-xl border border-gray-200 bg-gray-50 dark:border-[#1A1A1A] dark:bg-[#111111] px-2.5 text-[10px] sm:text-[11px] font-bold uppercase tracking-normal text-gray-700 dark:text-slate-200 transition hover:border-gray-300 dark:hover:border-[#262626] focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/20 cursor-pointer shadow-2xs"
-                >
-                  <span className="truncate">{selectedClassLabel}</span>
-                  <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-gray-400 transition-transform ${isClassMenuOpen ? 'rotate-180' : ''}`} />
-                </button>
-                {isClassMenuOpen && (
-                  <div
-                    className="absolute right-0 sm:left-0 top-full z-50 mt-1 w-56 sm:w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-gray-200 bg-white dark:border-[#1A1A1A] dark:bg-[#0A0A0A] shadow-xl overflow-hidden"
-                  >
-                    <div
-                      className="max-h-60 overflow-y-auto dropdown-scroll p-1.5"
-                      role="listbox"
-                    >
+            {/* ── Row 3: Dedicated Line for Multi-Tutor Legend (Right-Aligned) ── */}
+            {selectedTutorId === 'all' && multiTutorTrendSeries.length > 0 && (
+              <div
+                className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1.5 pt-2 pb-0.5 w-full"
+                onMouseLeave={() => setHighlightedTutorId(null)}
+              >
+                {multiTutorTrendSeries.map((series) => {
+                  const isDimmed =
+                    highlightedTutorId !== null && highlightedTutorId !== series.id;
+                  return (
                     <button
+                      key={series.id}
                       type="button"
-                      role="option"
-                      aria-selected={selectedClass === 'all'}
+                      onMouseEnter={() => setHighlightedTutorId(series.id)}
+                      onMouseLeave={() => setHighlightedTutorId(null)}
                       onClick={() => {
-                        setSelectedClass('all');
+                        setSelectedTutorId(series.id);
+                        setHighlightedTutorId(null);
                         setTrendPage(0);
-                        setIsClassMenuOpen(false);
                       }}
-                      className={`block w-full truncate rounded-lg px-3 py-2 text-left text-xs font-semibold transition cursor-pointer ${
-                        selectedClass === 'all'
-                          ? 'bg-[var(--brand)] text-white'
-                          : 'text-gray-700 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-[#1A1A1A]'
+                      title={`Click to filter by ${series.name}`}
+                      className={`inline-flex items-center gap-1.5 text-[10.5px] font-semibold transition-opacity cursor-pointer select-none ${
+                        isDimmed
+                          ? 'opacity-40 text-gray-500 dark:text-slate-500'
+                          : 'text-gray-700 dark:text-slate-200 hover:text-[var(--brand)]'
                       }`}
                     >
-                      ALL CLASSES
+                      <span
+                        className="inline-block h-2 w-2 rounded-full shrink-0"
+                        style={{ backgroundColor: series.color }}
+                      />
+                      <span className="max-w-[155px] truncate">{series.shortName}</span>
                     </button>
-                    {chartClasses.map((cls) => {
-                      const isSel = selectedClass === cls;
-                      return (
-                        <button
-                          key={cls}
-                          type="button"
-                          role="option"
-                          aria-selected={isSel}
-                          onClick={() => {
-                            setSelectedClass(cls);
-                            setTrendPage(0);
-                            setIsClassMenuOpen(false);
-                          }}
-                          className={`block w-full truncate rounded-lg px-3 py-2 text-left text-xs font-semibold transition cursor-pointer ${
-                            isSel
-                              ? 'bg-[var(--brand)] text-white'
-                              : 'text-gray-700 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-[#1A1A1A]'
-                          }`}
-                        >
-                          {cls}
-                        </button>
-                      );
-                    })}
-                    </div>
-                  </div>
-                )}
+                  );
+                })}
               </div>
-            </div>
+            )}
 
             {/* Chart Canvas */}
             <div className="relative h-[210px] sm:h-[240px] w-full mt-3 sm:mt-4 bg-gray-50/60 dark:bg-[#111111] border border-gray-100 dark:border-[#1A1A1A] rounded-lg px-2 py-2 sm:px-4 sm:py-3 overflow-hidden">
               {chartTrendData.length > 0 ? (
-                <InteractiveAdminPerformanceChart data={chartTrendData} trendFilter={trendFilter} />
+                <InteractiveAdminPerformanceChart
+                  data={chartTrendData}
+                  trendFilter={trendFilter}
+                  tutorSeries={selectedTutorId === 'all' ? multiTutorTrendSeries : undefined}
+                  highlightedTutorId={highlightedTutorId}
+                />
               ) : (
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 sm:gap-2 px-4 text-center select-none">
                   <BarChart2 className="w-8 h-8 text-gray-200 dark:text-gray-700" />
@@ -1459,10 +1729,10 @@ export const AdminHome: React.FC = () => {
             {/* Header */}
             <div className="pb-3 border-b border-gray-100 dark:border-[#1A1A1A] shrink-0">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-xs sm:text-sm font-bold text-gray-900 dark:text-slate-100 uppercase tracking-tight">
-                  ASSESSMENT STATUS
+                <h3 className="text-[11px] font-bold text-gray-900 dark:text-slate-100 uppercase tracking-tight whitespace-nowrap truncate">
+                  TUTOR {milestoneShortLabel} SUBMISSION STATUS
                 </h3>
-                <span className={`px-2 py-0.5 rounded text-[10px] font-extrabold border shrink-0 ${ratioBadgeClass}`}>
+                <span className={`px-2 py-0.5 rounded text-[10px] font-extrabold border shrink-0 tabular-nums ${ratioBadgeClass}`}>
                   {conductedCount}/{tutors.length}
                 </span>
               </div>
@@ -1512,7 +1782,7 @@ export const AdminHome: React.FC = () => {
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0 flex-1">
-                            <p className="text-xs font-bold text-gray-900 dark:text-slate-100 group-hover:text-[var(--brand)] transition-colors truncate">
+                            <p className="text-[10.5px] leading-snug font-bold text-gray-900 dark:text-slate-100 group-hover:text-[var(--brand)] transition-colors break-words">
                               {tutorName}
                             </p>
                             <p className="text-[10.5px] text-gray-400 dark:text-slate-500 mt-0.5">

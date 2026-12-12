@@ -487,6 +487,22 @@ export const DashboardLayout: React.FC = () => {
     return user.username || 'User';
   };
 
+  const getGreetingName = () => {
+    if (!user) return 'Admin';
+    const first = user.first_name?.trim();
+    if (first) return first;
+    const fullFirst = user.full_name?.trim().split(/\s+/)[0];
+    if (fullFirst) return fullFirst;
+    return user.username || 'Admin';
+  };
+
+  const isAdminDashboardRoute =
+    Boolean(user && (user.role === 'admin' || user.is_superuser)) &&
+    (location.pathname === '/admin' ||
+      location.pathname === '/admin/' ||
+      location.pathname === '/superadmin' ||
+      location.pathname === '/superadmin/');
+
   const getUserInitials = () => {
     if (!user) return 'U';
     if (user.first_name && user.last_name) {
@@ -2864,6 +2880,17 @@ export const DashboardLayout: React.FC = () => {
 
           {/* Right controls */}
           <div className="flex items-center gap-1.5 xs:gap-2 sm:gap-3 relative shrink-0">
+            {isAdminDashboardRoute && (
+              <span
+                className="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400 truncate max-w-[130px] sm:max-w-[220px] select-none mr-1"
+                title={`Hello, ${getDisplayName()}`}
+              >
+                Hello,{' '}
+                <span className="font-bold text-slate-900 dark:text-slate-100">
+                  {getGreetingName()}
+                </span>
+              </span>
+            )}
             {/* High Risk Alert (Warning Triangle Icon - Tutor, Principal & Student roles) */}
             {(user?.role === 'tutor' || user?.role === 'principal' || user?.role === 'student') && (
               <div style={{ position: 'relative', zIndex: shouldRenderRiskList ? 80 : 1 }}>
