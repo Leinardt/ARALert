@@ -1,31 +1,66 @@
 import React, { useState, useEffect, useCallback, Suspense } from 'react';
-import { Link, Outlet, useLocation } from 'react-router-dom';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
-import { ArrowRight, Menu, X, School, Mail } from 'lucide-react';
+import { ArrowRight, Menu, X, Mail } from 'lucide-react';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { PageFallback } from '../components/PageFallback';
 
 import aralertLogo from '../assets/ARALert_Logo_LIGHT.png';
 
-const NAV_LINKS = [
+export type LandingSectionId = 'home' | 'about' | 'features' | 'faq';
+
+export interface PublicLayoutContext {
+  activeSection: LandingSectionId;
+  setActiveSection: (section: LandingSectionId) => void;
+}
+
+const NAV_LINKS: ReadonlyArray<{ label: string; id: LandingSectionId; to: string }> = [
   { label: 'Home', id: 'home', to: '/#home' },
   { label: 'About', id: 'about', to: '/#about' },
   { label: 'Features', id: 'features', to: '/#features' },
   { label: 'FAQ', id: 'faq', to: '/#faq' },
-] as const;
+];
 
-const SECTION_IDS = ['home', 'about', 'features', 'faq'] as const;
+const SECTION_IDS: readonly LandingSectionId[] = ['home', 'about', 'features', 'faq'];
+
+const parseSectionHash = (hash: string): LandingSectionId => {
+  const cleaned = hash.replace('#', '').toLowerCase();
+  if ((SECTION_IDS as readonly string[]).includes(cleaned)) {
+    return cleaned as LandingSectionId;
+  }
+  return 'home';
+};
 
 export const PublicLayout: React.FC = () => {
   const { isAuthenticated, user } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
 
   const [isScrolled, setIsScrolled] = useState(false);
-  const [activeSection, setActiveSection] = useState('home');
+  const [activeSection, setActiveSectionState] = useState<LandingSectionId>(() =>
+    parseSectionHash(location.hash)
+  );
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const isLoginPage = location.pathname === '/login';
 
-  // Smooth, high-performance scroll monitoring with requestAnimationFrame throttling
+  const setActiveSection = useCallback((section: LandingSectionId) => {
+    setActiveSectionState(section);
+    if (window.location.pathname === '/') {
+      const targetHash = section === 'home' ? '' : `#${section}`;
+      if (window.location.hash !== targetHash) {
+        window.history.replaceState(null, '', `/${targetHash}`);
+      }
+    }
+  }, []);
+
+  // Sync active landing slide when arriving on `/` with a URL hash
+  useEffect(() => {
+    if (location.pathname === '/') {
+      setActiveSectionState(parseSectionHash(location.hash));
+    }
+  }, [location.pathname, location.hash]);
+
+  // Lightweight scroll monitoring for navbar glass elevation
   useEffect(() => {
     let rafId: number | null = null;
 
@@ -33,21 +68,8 @@ export const PublicLayout: React.FC = () => {
       if (rafId !== null) return;
 
       rafId = window.requestAnimationFrame(() => {
-        const scrollY = window.scrollY;
-        const nextScrolled = scrollY > 25;
+        const nextScrolled = window.scrollY > 25;
         setIsScrolled((prev) => (prev !== nextScrolled ? nextScrolled : prev));
-
-        if (location.pathname === '/') {
-          const scrollPosition = scrollY + 160;
-          for (let i = SECTION_IDS.length - 1; i >= 0; i--) {
-            const el = document.getElementById(SECTION_IDS[i]);
-            if (el && scrollPosition >= el.offsetTop) {
-              const currentId = SECTION_IDS[i];
-              setActiveSection((prev) => (prev !== currentId ? currentId : prev));
-              break;
-            }
-          }
-        }
         rafId = null;
       });
     };
@@ -95,20 +117,21 @@ export const PublicLayout: React.FC = () => {
   }, [user]);
 
   const handleNavClick = useCallback(
-    (e: React.MouseEvent<HTMLAnchorElement>, targetId: string) => {
+    (e: React.MouseEvent<HTMLAnchorElement>, targetId: LandingSectionId) => {
+      e.preventDefault();
       setMobileMenuOpen(false);
       if (location.pathname === '/') {
-        e.preventDefault();
         setActiveSection(targetId);
-        const el = document.getElementById(targetId);
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth' });
-        } else {
+        if (window.scrollY > 0) {
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }
+      } else {
+        setActiveSectionState(targetId);
+        navigate(targetId === 'home' ? '/' : `/#${targetId}`);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
       }
     },
-    [location.pathname]
+    [location.pathname, navigate, setActiveSection]
   );
 
   const logoSrc = aralertLogo;
@@ -127,15 +150,15 @@ export const PublicLayout: React.FC = () => {
         <header
           className={`pointer-events-auto mx-auto w-full flex items-center justify-between rounded-2xl border transform-gpu transition-[max-width,height,padding,background-color,border-color,box-shadow,backdrop-filter] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
             isScrolled
-              ? 'max-w-5xl h-14 px-4 sm:px-6 bg-white/70 dark:bg-neutral-900/55 backdrop-blur-2xl backdrop-saturate-[190%] border-white/85 dark:border-white/15 shadow-[0_16px_40px_-6px_rgba(15,23,42,0.12),0_4px_12px_rgba(15,23,42,0.04),inset_0_1px_1px_0_rgba(255,255,255,0.95),inset_0_-1px_1px_0_rgba(0,0,0,0.03)] dark:shadow-[0_20px_50px_-8px_rgba(0,0,0,0.7),inset_0_1px_1px_0_rgba(255,255,255,0.22),inset_0_0_20px_0_rgba(255,255,255,0.02)] text-slate-800 dark:text-white'
-              : 'max-w-6xl h-16 px-2 sm:px-3 bg-transparent backdrop-blur-none border-transparent shadow-none text-slate-900 dark:text-white'
+              ? 'max-w-6xl h-14 px-4 sm:px-6 bg-white/70 dark:bg-neutral-900/55 backdrop-blur-2xl backdrop-saturate-[190%] border-white/85 dark:border-white/15 shadow-[0_16px_40px_-6px_rgba(15,23,42,0.12),0_4px_12px_rgba(15,23,42,0.04),inset_0_1px_1px_0_rgba(255,255,255,0.95),inset_0_-1px_1px_0_rgba(0,0,0,0.03)] dark:shadow-[0_20px_50px_-8px_rgba(0,0,0,0.7),inset_0_1px_1px_0_rgba(255,255,255,0.22),inset_0_0_20px_0_rgba(255,255,255,0.02)] text-slate-800 dark:text-white'
+              : 'max-w-7xl h-16 px-2 sm:px-3 bg-transparent backdrop-blur-none border-transparent shadow-none text-slate-900 dark:text-white'
           }`}
         >
           {/* Left: Logo & Brand + Navigation links */}
           <div className="flex items-center gap-4 sm:gap-6">
             <Link
               to="/"
-              className="landing-brand-link group flex items-center py-1.5 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+              className="landing-brand-link group flex items-center gap-2 py-1.5 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
               onClick={(e) => handleNavClick(e, 'home')}
               aria-label="ARALert Home"
             >
@@ -146,11 +169,14 @@ export const PublicLayout: React.FC = () => {
                 height={34}
                 loading="eager"
                 decoding="async"
-                className="w-8 h-8 sm:w-8.5 sm:h-8.5 object-contain transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-108"
+                className="w-8 h-8 sm:w-8.5 sm:h-8.5 object-contain transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-108 shrink-0"
                 onError={(e) => {
                   (e.currentTarget as HTMLImageElement).style.display = 'none';
                 }}
               />
+              <span className="font-extrabold text-base sm:text-[17px] tracking-tight text-[#0052B7] dark:text-blue-400 select-none">
+                ARALert
+              </span>
             </Link>
 
             {/* Navigation links (Desktop & Tablet landscape) */}
@@ -274,7 +300,7 @@ export const PublicLayout: React.FC = () => {
       {/* ── Main Content Area ── */}
       <main className="flex-1 flex flex-col w-full">
         <Suspense fallback={<PageFallback />}>
-          <Outlet />
+          <Outlet context={{ activeSection, setActiveSection } satisfies PublicLayoutContext} />
         </Suspense>
       </main>
 
