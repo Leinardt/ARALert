@@ -16,6 +16,7 @@ import {
   Users,
   Info,
   X,
+  Download,
 } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import type { Attendance, Grade, User } from '../../types';
@@ -33,6 +34,7 @@ import {
 import { matchesSearch } from '../../utils/searchHelpers';
 import { AnimatedCounter } from '../../components/AnimatedCounter';
 import { TutorCohortFilter } from '../../components/TutorCohortFilter';
+import { ExportAnalyticsReportModal } from '../../components/ExportAnalyticsReportModal';
 import { SlidingTabBar, SlidingPeriodToggle } from '../../components/SlidingTabs';
 import {
   useTutorCohortFilter,
@@ -1742,6 +1744,7 @@ export const TutorAnalytics: React.FC = () => {
   const [allStudents, setAllStudents] = useState<User[]>(() => getCachedTutorStudents(user?.id));
   const [rawGrades, setRawGrades] = useState<Grade[]>([]);
   const [rawAttendanceLogs, setRawAttendanceLogs] = useState<Attendance[]>([]);
+  const [showExportAnalyticsModal, setShowExportAnalyticsModal] = useState(false);
 
   // Inline custom risk level remark editor state (displayed alongside automated remarks)
   const [editingRemarkStudentId, setEditingRemarkStudentId] = useState<string | null>(null);
@@ -2607,15 +2610,25 @@ export const TutorAnalytics: React.FC = () => {
                       <h3 className="text-xs sm:text-sm font-bold text-gray-900 dark:text-slate-100 uppercase tracking-tight">STUDENT PERFORMANCE DETAILS</h3>
                       <p className="mt-0.5 text-[10px] sm:text-xs text-gray-500 dark:text-slate-400"><span className="font-bold text-gray-800 dark:text-slate-200">{filteredAndSortedRows.length}</span> Students</p>
                     </div>
-                    <div className="relative w-full sm:w-56 shrink-0">
-                      <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
-                      <input
-                        type="search"
-                        placeholder="Search student..."
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                        className="h-8 w-full rounded-md border border-gray-200 bg-gray-50 pl-8 pr-2.5 text-xs font-semibold text-gray-800 outline-none transition placeholder:text-gray-400 placeholder:font-normal focus:border-[var(--brand)] focus:bg-white focus:ring-1 focus:ring-[var(--brand)] dark:border-[#222222] dark:bg-[#141414] dark:text-slate-200"
-                      />
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto shrink-0">
+                      <div className="relative w-full sm:w-56">
+                        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
+                        <input
+                          type="search"
+                          placeholder="Search student..."
+                          value={search}
+                          onChange={(e) => setSearch(e.target.value)}
+                          className="h-8 w-full rounded-md border border-gray-200 bg-gray-50 pl-8 pr-2.5 text-xs font-semibold text-gray-800 outline-none transition placeholder:text-gray-400 placeholder:font-normal focus:border-[var(--brand)] focus:bg-white focus:ring-1 focus:ring-[var(--brand)] dark:border-[#222222] dark:bg-[#141414] dark:text-slate-200"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowExportAnalyticsModal(true)}
+                        className="h-8 inline-flex items-center justify-center gap-1.5 rounded-md bg-[var(--brand)] px-3 text-xs font-bold text-white hover:bg-[var(--brand-dark)] transition shadow-xs whitespace-nowrap cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5 text-white" />
+                        <span>Export Analytics Report</span>
+                      </button>
                     </div>
                   </div>
 
@@ -3495,6 +3508,18 @@ export const TutorAnalytics: React.FC = () => {
             </>
           )}
       </div>
+
+      <ExportAnalyticsReportModal
+        isOpen={showExportAnalyticsModal}
+        onClose={() => setShowExportAnalyticsModal(false)}
+        currentUser={user}
+        allStudents={allStudents}
+        classSections={classSections}
+        grades={rawGrades}
+        attendanceLogs={rawAttendanceLogs}
+        initialClassKey={matchedClass?.key || null}
+        initialStudentId={riskScope !== 'all' ? riskScope : null}
+      />
     </div>
   );
 };

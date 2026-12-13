@@ -24,9 +24,11 @@ from .views import (
     TutorListView,
     UserActivateView,
     UserActivityHistoryView,
+    UserArchiveView,
     UserDeactivateView,
     UserDetailView,
     UserListCreateView,
+    UserRestoreView,
     UserStatsView,
 )
 
@@ -52,4 +54,6 @@ urlpatterns = [
     path('<uuid:id>/activity/', UserActivityHistoryView.as_view(), name='user-activity-history'),
     path('<uuid:id>/activate/', UserActivateView.as_view(), name='user-activate'),
     path('<uuid:id>/deactivate/', UserDeactivateView.as_view(), name='user-deactivate'),
+    path('<uuid:id>/archive/', UserArchiveView.as_view(), name='user-archive'),
+    path('<uuid:id>/restore/', UserRestoreView.as_view(), name='user-restore'),
 ]

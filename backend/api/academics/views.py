@@ -205,7 +205,10 @@ class GradeListCreateView(generics.ListCreateAPIView):
 
     def get_queryset(self):
         user = self.request.user
-        qs   = ApiGrade.objects.select_related('student', 'tutor').filter(student__is_active=True)
+        qs   = ApiGrade.objects.select_related('student', 'tutor').filter(
+            student__is_active=True,
+            student__is_archived=False,
+        )
 
         student_id = self.request.query_params.get('student_id')
         subject    = self.request.query_params.get('subject')
@@ -221,7 +224,7 @@ class GradeListCreateView(generics.ListCreateAPIView):
         if user.is_superuser or user.role in ('principal', 'admin', 'faculty'):
             return qs
         if user.role == 'tutor':
-            assigned_ids = user.assigned_students.filter(is_active=True).values_list('id', flat=True)
+            assigned_ids = user.assigned_students.filter(is_active=True, is_archived=False).values_list('id', flat=True)
             return qs.filter(Q(student_id__in=assigned_ids) | Q(tutor=user))
         if user.role == 'student':
             return qs.filter(student=user)
@@ -428,7 +431,10 @@ class GradeDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     def get_queryset(self):
         user = self.request.user
-        qs = ApiGrade.objects.select_related('student', 'tutor').filter(student__is_active=True)
+        qs = ApiGrade.objects.select_related('student', 'tutor').filter(
+            student__is_active=True,
+            student__is_archived=False,
+        )
         if user.is_superuser or user.role in ('principal', 'admin', 'faculty'):
             return qs
         if user.role == 'tutor':
@@ -517,7 +523,7 @@ class AralActivityListCreateView(generics.ListCreateAPIView):
         if user.is_superuser or user.role in ('principal', 'admin', 'faculty'):
             return qs
         if user.role == 'tutor':
-            assigned_ids = user.assigned_students.filter(is_active=True).values_list('id', flat=True)
+            assigned_ids = user.assigned_students.filter(is_active=True, is_archived=False).values_list('id', flat=True)
             return qs.filter(Q(student_id__in=assigned_ids) | Q(tutor=user))
         if user.role == 'student':
             return qs.filter(student=user)
@@ -575,12 +581,15 @@ class AralActivityDetailView(generics.RetrieveUpdateDestroyAPIView):
 
 def _get_academic_risk_queryset(user):
     """Return role-scoped ApiAcademicRisk queryset ordered newest-first."""
-    qs = ApiAcademicRisk.objects.select_related('student').filter(student__is_active=True).order_by('-date_created', '-id')
+    qs = ApiAcademicRisk.objects.select_related('student').filter(
+        student__is_active=True,
+        student__is_archived=False,
+    ).order_by('-date_created', '-id')
     if user.is_superuser or user.role in ('principal', 'admin', 'faculty'):
         return qs
     if user.role == 'tutor':
         from apps.academics.models import StudentEnrollment
-        assigned_ids = user.assigned_students.filter(is_active=True).values_list('id', flat=True)
+        assigned_ids = user.assigned_students.filter(is_active=True, is_archived=False).values_list('id', flat=True)
         enrolled_ids = StudentEnrollment.objects.filter(
             assigned_tutor=user,
             enrollment_status='active',
@@ -1599,7 +1608,7 @@ class AttendanceHistoryView(generics.ListAPIView):
     def get_queryset(self):
         user = self.request.user
         qs   = ApiAttendance.objects.select_related('user', 'tutor', 'aral_activity', 'session').exclude(
-            role='student', user__is_active=False
+            Q(role='student') & (Q(user__is_active=False) | Q(user__is_archived=True))
         ).order_by('-date', '-id')
 
         date_param    = self.request.query_params.get('date')
@@ -1624,7 +1633,7 @@ class AttendanceHistoryView(generics.ListAPIView):
         if user.role == 'student':
             return qs.filter(user=user)
         if user.role == 'tutor':
-            assigned_ids = user.assigned_students.filter(is_active=True).values_list('id', flat=True)
+            assigned_ids = user.assigned_students.filter(is_active=True, is_archived=False).values_list('id', flat=True)
             return qs.filter(Q(role='student') | Q(user=user) | Q(tutor=user) | Q(session__creator=user) | Q(user_id__in=assigned_ids))
         if user.role == 'faculty':
             return qs.filter(user=user)
@@ -1682,7 +1691,7 @@ class AttendanceDetailView(generics.RetrieveUpdateDestroyAPIView):
     def get_queryset(self):
         user = self.request.user
         qs   = ApiAttendance.objects.select_related('user', 'tutor', 'aral_activity', 'session').exclude(
-            role='student', user__is_active=False
+            Q(role='student') & (Q(user__is_active=False) | Q(user__is_archived=True))
         ).order_by('-date', '-id')
         if user.is_superuser or user.role in ('principal', 'admin'):
             return qs
@@ -1755,7 +1764,7 @@ class StudentAcademicProfileView(APIView):
         user = request.user
 
         if student_id:
-            student = get_object_or_404(User, id=student_id, role='student', is_active=True)
+            student = get_object_or_404(User, id=student_id, role='student', is_active=True, is_archived=False)
         else:
             if user.role == 'student':
                 student = user
@@ -1908,12 +1917,16 @@ class PrincipalDashboardView(APIView):
         days = int(request.query_params.get('days', 30))
         since = timezone.now() - timedelta(days=days)
 
-        tutors   = User.objects.filter(role='tutor', is_active=True)
-        faculty  = User.objects.filter(role='faculty', is_active=True)
-        students = User.objects.filter(role='student', is_active=True)
+        tutors   = User.objects.filter(role='tutor', is_active=True, is_archived=False)
+        faculty  = User.objects.filter(role='faculty', is_active=True, is_archived=False)
+        students = User.objects.filter(role='student', is_active=True, is_archived=False)
 
         # Risk summary (1 query)
-        risk_counts = ApiAcademicRisk.objects.filter(resolved=False, student__is_active=True).values('risk_level').annotate(count=Count('id'))
+        risk_counts = ApiAcademicRisk.objects.filter(
+            resolved=False,
+            student__is_active=True,
+            student__is_archived=False,
+        ).values('risk_level').annotate(count=Count('id'))
         risk_map = {row['risk_level']: row['count'] for row in risk_counts}
         moderate_count = risk_map.get('moderate', 0) + risk_map.get('medium', 0)
         risk_summary = {
@@ -1930,7 +1943,12 @@ class PrincipalDashboardView(APIView):
         trend_start = today - td(days=days - 1)
 
         class_grades_qs = (
-            ApiGrade.objects.filter(student__is_active=True, date_logged__gte=trend_start, date_logged__lte=today)
+            ApiGrade.objects.filter(
+                student__is_active=True,
+                student__is_archived=False,
+                date_logged__gte=trend_start,
+                date_logged__lte=today,
+            )
             .exclude(remarks__iexact='Not Taken')
             .values('date_logged')
             .annotate(avg_score=Avg('score'))
@@ -1938,7 +1956,13 @@ class PrincipalDashboardView(APIView):
         class_grade_map = {row['date_logged']: row['avg_score'] for row in class_grades_qs}
 
         class_att_qs = (
-            ApiAttendance.objects.filter(user__is_active=True, date__gte=trend_start, date__lte=today, role='student')
+            ApiAttendance.objects.filter(
+                user__is_active=True,
+                user__is_archived=False,
+                date__gte=trend_start,
+                date__lte=today,
+                role='student',
+            )
             .values('date')
             .annotate(
                 total=Count('id'),
@@ -1968,7 +1992,13 @@ class PrincipalDashboardView(APIView):
         tutor_start = today - td(days=tutor_days - 1)
 
         tg_qs = (
-            ApiGrade.objects.filter(student__is_active=True, tutor_id__in=top_tutor_ids, date_logged__gte=tutor_start, date_logged__lte=today)
+            ApiGrade.objects.filter(
+                student__is_active=True,
+                student__is_archived=False,
+                tutor_id__in=top_tutor_ids,
+                date_logged__gte=tutor_start,
+                date_logged__lte=today,
+            )
             .exclude(remarks__iexact='Not Taken')
             .values('tutor_id', 'date_logged')
             .annotate(avg_score=Avg('score'))
@@ -1976,7 +2006,13 @@ class PrincipalDashboardView(APIView):
         tutor_grade_map = {(row['tutor_id'], row['date_logged']): row['avg_score'] for row in tg_qs}
 
         ta_qs = (
-            ApiAttendance.objects.filter(user__is_active=True, tutor_id__in=top_tutor_ids, date__gte=tutor_start, date__lte=today)
+            ApiAttendance.objects.filter(
+                user__is_active=True,
+                user__is_archived=False,
+                tutor_id__in=top_tutor_ids,
+                date__gte=tutor_start,
+                date__lte=today,
+            )
             .values('tutor_id', 'date')
             .annotate(
                 total=Count('id'),
@@ -2035,7 +2071,7 @@ class PrincipalDashboardView(APIView):
 
         # Program summary (1 query)
         user_counts = (
-            User.objects.filter(role__in=('tutor', 'faculty', 'student'), is_active=True)
+            User.objects.filter(role__in=('tutor', 'faculty', 'student'), is_active=True, is_archived=False)
             .values('role')
             .annotate(count=Count('id'))
         )
@@ -2078,11 +2114,11 @@ class AralLevelProgressionView(APIView):
         student_id = request.data.get('student_id')
 
         if student_id:
-            students = User.objects.filter(id=student_id, role='student', is_active=True)
+            students = User.objects.filter(id=student_id, role='student', is_active=True, is_archived=False)
         elif user.role == 'tutor':
-            students = user.assigned_students.filter(role='student', is_active=True)
+            students = user.assigned_students.filter(role='student', is_active=True, is_archived=False)
         else:
-            students = User.objects.filter(role='student', is_active=True)
+            students = User.objects.filter(role='student', is_active=True, is_archived=False)
 
         results = [evaluate_student_aral_progression(s) for s in students]
         log_audit_event(

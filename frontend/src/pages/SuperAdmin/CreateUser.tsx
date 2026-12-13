@@ -17,6 +17,7 @@ import {
 } from '../../utils/tutorCohortHelpers';
 import { TutorRoleDetailsSection } from '../../components/TutorRoleDetailsSection';
 import { BatchStudentEnrollmentModal } from '../../components/BatchStudentEnrollmentModal';
+import { isNaMiddleName, isValidFullMiddleName, normalizeMiddleNameInput } from '../../utils/studentFormatters';
 import {
   ARAL_LEVEL_OPTIONS,
   GRADE_LEVEL_OPTIONS,
@@ -40,7 +41,10 @@ const createUserSchema = z.object({
   middle_name: z.string()
     .max(100, 'Middle Name must not exceed 100 characters.')
     .optional()
-    .refine((v) => !v || NAME_REGEX.test(v), 'Middle Name can only contain letters, spaces, hyphens, and periods.')
+    .refine(
+      (v) => !v || isNaMiddleName(v) || NAME_REGEX.test(v),
+      'Middle Name can only contain letters, spaces, hyphens, periods, or "N/A".'
+    )
     .refine((v) => !v || !DANGEROUS_INJECTION_PATTERN.test(v), 'Invalid characters detected.'),
   last_name: z.string()
     .min(1, 'Last Name is required.')
@@ -86,6 +90,19 @@ const createUserSchema = z.object({
     }
   }
   if (data.role === 'student') {
+    if (!data.middle_name || !data.middle_name.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Full Middle Name is required (or check "No Middle Name").',
+        path: ['middle_name'],
+      });
+    } else if (!isValidFullMiddleName(data.middle_name)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Enter the full Middle Name (not just an initial), or check "No Middle Name".',
+        path: ['middle_name'],
+      });
+    }
     if (!data.lrn || !LRN_REGEX.test(data.lrn)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -116,6 +133,7 @@ export const CreateUser: React.FC = () => {
   const [tutors, setTutors] = useState<User[]>(cachedInitialTutors || []);
   const [isLoadingTutors, setIsLoadingTutors] = useState(!cachedInitialTutors);
   const [isBatchModalOpen, setIsBatchModalOpen] = useState(false);
+  const [noMiddleName, setNoMiddleName] = useState(false);
 
   // Floating Toast Notifications (Matches EditUser toast feedback system)
   const [showSuccessToast, setShowSuccessToast] = useState(false);
@@ -185,6 +203,13 @@ export const CreateUser: React.FC = () => {
   });
 
   const selectedRole = watch('role');
+
+  useEffect(() => {
+    if (selectedRole !== 'student' && noMiddleName) {
+      setNoMiddleName(false);
+      setValue('middle_name', '', { shouldValidate: false });
+    }
+  }, [selectedRole, noMiddleName, setValue]);
   const watchedStudentGrade = watch('grade_level_grade');
   const watchedStudentSection = watch('grade_level_section');
   const watchedStudentAralLevel = watch('aral_level');
@@ -362,7 +387,7 @@ export const CreateUser: React.FC = () => {
         ...data,
         role: selectedRole,
         first_name: data.first_name.toUpperCase().trim(),
-        middle_name: data.middle_name ? data.middle_name.toUpperCase().trim() : '',
+        middle_name: data.middle_name ? normalizeMiddleNameInput(data.middle_name) : '',
         last_name: data.last_name.toUpperCase().trim(),
         parent_guardian_name: data.parent_guardian_name ? data.parent_guardian_name.toUpperCase().trim() : '',
         contact_number: data.contact_number ? data.contact_number.trim() : '',
@@ -549,26 +574,84 @@ export const CreateUser: React.FC = () => {
               </div>
 
               <div>
-                <label htmlFor="middle_name" className="mb-1 block text-xs font-semibold text-gray-700 dark:text-slate-300">
-                  Middle Name (M.I.) <span className="font-normal text-gray-400 dark:text-slate-500">(optional)</span>
-                </label>
-                <input
-                  id="middle_name"
-                  type="text"
-                  placeholder="e.g. SANTOS"
-                  {...register('middle_name', {
-                    onBlur: (e) => {
-                      const val = e.target.value?.trim();
-                      if (val && val.length <= 2 && !val.endsWith('.')) {
-                        setValue('middle_name', `${val.toUpperCase()}.`);
-                      }
-                    },
-                  })}
-                  onInput={(e) => {
-                    e.currentTarget.value = e.currentTarget.value.replace(/[^a-zA-Z\s.\-ñÑ']/g, '');
-                  }}
-                  className="w-full rounded-md border border-gray-300 dark:border-[#1A1A1A] bg-white dark:bg-[#111111] px-3 py-2 text-xs font-medium uppercase shadow-2xs focus:outline-none focus:ring-2 focus:ring-[var(--brand)] dark:text-slate-100"
-                />
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <label htmlFor="middle_name" className="block text-xs font-semibold text-gray-700 dark:text-slate-300">
+                    {selectedRole === 'student' ? (
+                      <>
+                        Middle Name {!noMiddleName && <span className="text-red-500">*</span>}
+                      </>
+                    ) : (
+                      <>
+                        Middle Name (M.I.) <span className="font-normal text-gray-400 dark:text-slate-500">(optional)</span>
+                      </>
+                    )}
+                  </label>
+                  {selectedRole === 'student' && (
+                    <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-gray-600 dark:text-slate-400 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={noMiddleName}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setNoMiddleName(checked);
+                          if (checked) {
+                            setValue('middle_name', 'N/A', { shouldValidate: true });
+                          } else {
+                            setValue('middle_name', '', { shouldValidate: false });
+                          }
+                        }}
+                        className="h-3.5 w-3.5 rounded border-gray-300 text-[var(--brand)] focus:ring-[var(--brand)] cursor-pointer"
+                      />
+                      <span>No Middle Name</span>
+                    </label>
+                  )}
+                </div>
+                {selectedRole === 'student' && noMiddleName ? (
+                  <>
+                    <input type="hidden" {...register('middle_name')} value="N/A" />
+                    <input
+                      id="middle_name"
+                      type="text"
+                      disabled
+                      value="N/A"
+                      aria-disabled="true"
+                      className="w-full rounded-md border px-3 py-2 text-xs font-medium uppercase bg-gray-200/80 dark:bg-zinc-900 text-gray-400 dark:text-zinc-500 border-gray-300 dark:border-zinc-800 opacity-75 cursor-not-allowed select-none"
+                    />
+                  </>
+                ) : (
+                  <input
+                    id="middle_name"
+                    type="text"
+                    placeholder="e.g. SANTOS"
+                    {...register('middle_name', {
+                      onBlur: (e) => {
+                        const val = e.target.value?.trim();
+                        if (!val) return;
+                        if (selectedRole === 'student' && isNaMiddleName(val)) {
+                          setNoMiddleName(true);
+                          setValue('middle_name', 'N/A', { shouldValidate: true });
+                          return;
+                        }
+                        if (selectedRole !== 'student' && val.length <= 2 && !val.endsWith('.')) {
+                          setValue('middle_name', `${val.toUpperCase()}.`);
+                        }
+                      },
+                    })}
+                    onInput={(e) => {
+                      e.currentTarget.value = e.currentTarget.value.replace(/[^a-zA-Z\s.\-ñÑ'/]/g, '');
+                    }}
+                    className={`w-full rounded-md border bg-white dark:bg-[#111111] px-3 py-2 text-xs font-medium uppercase shadow-2xs focus:outline-none focus:ring-2 focus:ring-[var(--brand)] dark:text-slate-100 ${
+                      errors.middle_name || serverErrors?.middle_name
+                        ? 'border-red-300 dark:border-red-800'
+                        : 'border-gray-300 dark:border-[#1A1A1A]'
+                    }`}
+                  />
+                )}
+                {(errors.middle_name || serverErrors?.middle_name) && (
+                  <p className="mt-1 text-[11px] text-red-600 dark:text-red-400">
+                    {errors.middle_name?.message || serverErrors?.middle_name?.[0]}
+                  </p>
+                )}
               </div>
 
               <div>

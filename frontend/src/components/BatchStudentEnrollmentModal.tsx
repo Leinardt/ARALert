@@ -14,10 +14,11 @@ import {
   Search,
   Loader2,
 } from 'lucide-react';
-import { userService } from '../services/userService';
+import { userService, type DuplicateStudentNameMatch } from '../services/userService';
 import { useAuth } from '../hooks/useAuth';
 import type { User } from '../types';
 import { matchesSearch } from '../utils/searchHelpers';
+import { isNaMiddleName, isValidFullMiddleName, normalizeMiddleNameInput } from '../utils/studentFormatters';
 
 export interface BatchParsedStudent {
   id: string; // client-side unique id for keying
@@ -110,9 +111,11 @@ export const BatchStudentEnrollmentModal: React.FC<BatchStudentEnrollmentModalPr
   const [enrollScope, setEnrollScope] = useState<'all' | 'active'>('all');
   const [totalEnrolledCount, setTotalEnrolledCount] = useState<number>(0);
 
-  // Pre-check against existing database records
+  // Pre-check against existing database records (LRNs & Student Names)
   const [existingDbLrns, setExistingDbLrns] = useState<Set<string>>(new Set());
+  const [existingDbNameMatches, setExistingDbNameMatches] = useState<Map<string, DuplicateStudentNameMatch>>(new Map());
   const [isCheckingDbLrns, setIsCheckingDbLrns] = useState<boolean>(false);
+  const nameCheckTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
 
   // Attempt close: prompt confirmation if students exist
@@ -137,6 +140,7 @@ export const BatchStudentEnrollmentModal: React.FC<BatchStudentEnrollmentModalPr
     setSelectedSheet('all');
     setSearchQuery('');
     setExistingDbLrns(new Set());
+    setExistingDbNameMatches(new Map());
     setIsCheckingDbLrns(false);
     setEnrollScope('all');
     setTotalEnrolledCount(0);
@@ -163,6 +167,7 @@ export const BatchStudentEnrollmentModal: React.FC<BatchStudentEnrollmentModalPr
     setSelectedSheet('all');
     setSearchQuery('');
     setExistingDbLrns(new Set());
+    setExistingDbNameMatches(new Map());
     setIsCheckingDbLrns(false);
     setEnrollScope('all');
     setTotalEnrolledCount(0);
@@ -550,20 +555,35 @@ export const BatchStudentEnrollmentModal: React.FC<BatchStudentEnrollmentModalPr
       } else {
         setStudents(parsedList);
 
-        // Pre-check against existing database records immediately
+        // Pre-check against existing database records (LRNs + student names) immediately
         const validLrns = Array.from(new Set(parsedList.map((s) => s.lrn.trim()).filter((l) => LRN_REGEX.test(l))));
-        if (validLrns.length > 0) {
+        const nameCheckItems = parsedList
+          .filter((s) => s.first_name.trim() && s.last_name.trim())
+          .map((s) => ({
+            id: s.id,
+            first_name: s.first_name.trim(),
+            middle_name: normalizeMiddleNameInput(s.middle_name),
+            last_name: s.last_name.trim(),
+          }));
+
+        if (validLrns.length > 0 || nameCheckItems.length > 0) {
           setIsCheckingDbLrns(true);
           try {
-            const foundInDb = await userService.checkExistingLrns(validLrns);
-            setExistingDbLrns(new Set(foundInDb));
+            const { existing_lrns, duplicate_names } = await userService.checkExistingStudents(validLrns, nameCheckItems);
+            setExistingDbLrns(new Set(existing_lrns));
+            const matchMap = new Map<string, DuplicateStudentNameMatch>();
+            duplicate_names.forEach((m) => {
+              if (m.id) matchMap.set(String(m.id), m);
+            });
+            setExistingDbNameMatches(matchMap);
           } catch (checkErr) {
-            console.error('Failed to pre-check existing LRNs in DB:', checkErr);
+            console.error('Failed to pre-check existing students in DB:', checkErr);
           } finally {
             setIsCheckingDbLrns(false);
           }
         } else {
           setExistingDbLrns(new Set());
+          setExistingDbNameMatches(new Map());
         }
       }
     } catch (err: any) {
@@ -620,7 +640,7 @@ export const BatchStudentEnrollmentModal: React.FC<BatchStudentEnrollmentModalPr
       prev.map((s) => {
         if (scope === 'active' && selectedSheet !== 'all' && s.sheetName !== selectedSheet) return s;
         const newSubject = level === 'plus' && s.subject === 'Filipino' ? 'English' : level === 'basic' && s.subject === 'English' ? 'Filipino' : s.subject;
-        const isReady = LRN_REGEX.test(s.lrn) && Boolean(level) && !s.errorMessage;
+        const isReady = LRN_REGEX.test(s.lrn) && isValidFullMiddleName(s.middle_name) && Boolean(level) && !s.errorMessage;
         return {
           ...s,
           aral_level: level,
@@ -633,6 +653,7 @@ export const BatchStudentEnrollmentModal: React.FC<BatchStudentEnrollmentModalPr
 
   // Update single student field
   const updateStudentField = (id: string, field: keyof BatchParsedStudent, val: any) => {
+    let editedRowSnapshot: BatchParsedStudent | null = null;
     setStudents((prev) =>
       prev.map((s) => {
         if (s.id !== id) return s;
@@ -645,13 +666,14 @@ export const BatchStudentEnrollmentModal: React.FC<BatchStudentEnrollmentModalPr
         } else if (field === 'grade_level_section') {
           updated.grade_level_section = String(val).toUpperCase();
         } else if (field === 'middle_name') {
-          updated.middle_name = String(val).toUpperCase();
+          updated.middle_name = String(val).replace(/[^a-zA-Z\s.\-ñÑ'/]/g, '').toUpperCase();
         } else if (field === 'aral_level') {
           if (val === 'plus' && updated.subject === 'Filipino') updated.subject = 'English';
           if (val === 'basic' && updated.subject === 'English') updated.subject = 'Filipino';
         }
-        const isReady = LRN_REGEX.test(updated.lrn) && Boolean(updated.aral_level);
+        const isReady = LRN_REGEX.test(updated.lrn) && isValidFullMiddleName(updated.middle_name) && Boolean(updated.aral_level);
         updated.status = isReady ? 'ready' : 'pending';
+        editedRowSnapshot = updated;
         return updated;
       })
     );
@@ -672,14 +694,59 @@ export const BatchStudentEnrollmentModal: React.FC<BatchStudentEnrollmentModalPr
         }).catch((err) => console.error('Error verifying edited LRN in DB:', err));
       }
     }
+
+    if (field === 'first_name' || field === 'middle_name' || field === 'last_name') {
+      if (nameCheckTimersRef.current[id]) {
+        clearTimeout(nameCheckTimersRef.current[id]);
+      }
+      nameCheckTimersRef.current[id] = setTimeout(() => {
+        const snap = editedRowSnapshot;
+        if (!snap || !snap.first_name.trim() || !snap.last_name.trim()) {
+          setExistingDbNameMatches((prev) => {
+            const next = new Map(prev);
+            next.delete(id);
+            return next;
+          });
+          return;
+        }
+        userService
+          .checkExistingStudents([], [
+            {
+              id,
+              first_name: snap.first_name.trim(),
+              middle_name: normalizeMiddleNameInput(snap.middle_name),
+              last_name: snap.last_name.trim(),
+            },
+          ])
+          .then(({ duplicate_names }) => {
+            setExistingDbNameMatches((prev) => {
+              const next = new Map(prev);
+              const hit = duplicate_names.find((m) => String(m.id) === id);
+              if (hit) {
+                next.set(id, hit);
+              } else {
+                next.delete(id);
+              }
+              return next;
+            });
+          })
+          .catch((err) => console.error('Error verifying edited student name in DB:', err));
+      }, 300);
+    }
   };
 
   // Remove row
   const removeStudentRow = (id: string) => {
     setStudents((prev) => prev.filter((s) => s.id !== id));
+    setExistingDbNameMatches((prev) => {
+      if (!prev.has(id)) return prev;
+      const next = new Map(prev);
+      next.delete(id);
+      return next;
+    });
   };
 
-  // ── 1. Intra-File Duplicate Pre-Detection ────────────────────────────────────
+  // ── 1. Intra-File Duplicate Pre-Detection (LRNs + Student Names) ─────────────
   // Map of 12-digit LRN -> array of student ID & Excel row number
   const intraFileLrnMap = useMemo(() => {
     const map = new Map<string, { id: string; rowNumber: number }[]>();
@@ -695,6 +762,57 @@ export const BatchStudentEnrollmentModal: React.FC<BatchStudentEnrollmentModalPr
     return map;
   }, [students]);
 
+  const normalizeMidCompare = (raw: string): string => {
+    const norm = normalizeMiddleNameInput(raw);
+    if (!norm || norm === 'N/A') return '';
+    return norm.replace(/[^A-ZÑ\s]/g, '').trim();
+  };
+
+  // Detect intra-file duplicate names (same First + Last + colliding Middle Name)
+  // and track students sharing First + Last with distinct full Middle Names (disambiguated).
+  const { intraFileDuplicateNameErrors, disambiguatedBaseNameIds } = useMemo(() => {
+    const dupErrors = new Map<string, string>();
+    const disambiguated = new Set<string>();
+    const byBase = new Map<string, BatchParsedStudent[]>();
+
+    students.forEach((s) => {
+      const ln = (s.last_name || '').trim().replace(/\s+/g, ' ').toUpperCase();
+      const fn = (s.first_name || '').trim().replace(/\s+/g, ' ').toUpperCase();
+      if (!ln || !fn) return;
+      const key = `${ln}|${fn}`;
+      if (!byBase.has(key)) byBase.set(key, []);
+      byBase.get(key)!.push(s);
+    });
+
+    byBase.forEach((group) => {
+      if (group.length <= 1) return;
+      group.forEach((a) => {
+        const midA = normalizeMidCompare(a.middle_name);
+        const collidingRows: number[] = [];
+        group.forEach((b) => {
+          if (a.id === b.id) return;
+          const midB = normalizeMidCompare(b.middle_name);
+          const isExactCollision = midA === midB;
+          const isInitialCollision = Boolean(midA && midB && (midA.length === 1 || midB.length === 1) && midA[0] === midB[0]);
+          if (isExactCollision || isInitialCollision) {
+            collidingRows.push(b.rowNumber);
+          }
+        });
+        if (collidingRows.length > 0) {
+          const allRows = Array.from(new Set([a.rowNumber, ...collidingRows])).sort((x, y) => x - y);
+          dupErrors.set(
+            a.id,
+            `Duplicate student name in file (Excel Row ${allRows.join(' & ')}). Enter distinct full Middle Names or remove duplicate.`
+          );
+        } else {
+          disambiguated.add(a.id);
+        }
+      });
+    });
+
+    return { intraFileDuplicateNameErrors: dupErrors, disambiguatedBaseNameIds: disambiguated };
+  }, [students]);
+
   // Students flagged with intra-file duplicate LRNs
   const duplicateLrnStudents = useMemo(() => {
     return students.filter((s) => {
@@ -707,7 +825,7 @@ export const BatchStudentEnrollmentModal: React.FC<BatchStudentEnrollmentModalPr
 
   const duplicateLrnCount = duplicateLrnStudents.length;
 
-  // ── 2. Pre-check Against Existing Database LRNs ──────────────────────────────
+  // ── 2. Pre-check Against Existing Database LRNs & Names ──────────────────────
   const alreadyEnrolledStudents = useMemo(() => {
     return students.filter((s) => {
       const clean = (s.lrn || '').trim();
@@ -739,6 +857,26 @@ export const BatchStudentEnrollmentModal: React.FC<BatchStudentEnrollmentModalPr
     return null;
   };
 
+  // Helper to get duplicate-name validation error for each row (in-file or database)
+  const getRowNameError = (student: BatchParsedStudent): string | null => {
+    const intraErr = intraFileDuplicateNameErrors.get(student.id);
+    if (intraErr) return intraErr;
+    const dbMatch = existingDbNameMatches.get(student.id);
+    if (dbMatch) {
+      const lrnInfo = dbMatch.existing_lrn ? ` (LRN: ${dbMatch.existing_lrn})` : '';
+      return `Already in system as ${dbMatch.existing_full_name}${lrnInfo}. Enter a distinct full Middle Name if different learner.`;
+    }
+    return null;
+  };
+
+  // Helper to get Middle Name validation error for each row
+  const getRowMiddleNameError = (student: BatchParsedStudent): string | null => {
+    const raw = (student.middle_name || '').trim();
+    if (!raw) return 'Enter full Middle Name or check "No Middle Name".';
+    if (!isValidFullMiddleName(raw)) return 'Enter full Middle Name (not initial) or check "No Middle Name".';
+    return null;
+  };
+
   // Active students based on current tab filter
   const activeStudents = useMemo(() => {
     if (selectedSheet === 'all') return students;
@@ -747,16 +885,26 @@ export const BatchStudentEnrollmentModal: React.FC<BatchStudentEnrollmentModalPr
 
   const totalCount = students.length;
   const totalNeedLrnCount = students.filter((s) => !LRN_REGEX.test((s.lrn || '').trim())).length;
+  const totalNeedMiddleNameCount = students.filter((s) => !isValidFullMiddleName(s.middle_name)).length;
   const totalNeedAralCount = students.filter((s) => !s.aral_level).length;
   const totalDuplicateLrnCount = duplicateLrnCount;
   const totalExistingDbLrnCount = existingDbLrnCount;
+  const totalDuplicateNameCount = students.filter((s) => intraFileDuplicateNameErrors.has(s.id)).length;
+  const totalExistingDbNameCount = students.filter((s) => existingDbNameMatches.has(s.id)).length;
   const totalErrorCount = students.filter((s) => s.status === 'error' || Boolean(s.errorMessage)).length;
   const totalReadyCount = students.filter(
-    (s) => LRN_REGEX.test((s.lrn || '').trim()) && Boolean(s.aral_level) && !getRowLrnError(s) && s.status !== 'error'
+    (s) =>
+      LRN_REGEX.test((s.lrn || '').trim()) &&
+      isValidFullMiddleName(s.middle_name) &&
+      Boolean(s.aral_level) &&
+      !getRowLrnError(s) &&
+      !getRowNameError(s) &&
+      s.status !== 'error'
   ).length;
 
   const activeTotalCount = activeStudents.length;
   const activeNeedLrnCount = activeStudents.filter((s) => !LRN_REGEX.test((s.lrn || '').trim())).length;
+  const activeNeedMiddleNameCount = activeStudents.filter((s) => !isValidFullMiddleName(s.middle_name)).length;
   const activeNeedAralCount = activeStudents.filter((s) => !s.aral_level).length;
   const activeDuplicateLrnCount = activeStudents.filter((s) => {
     const clean = (s.lrn || '').trim();
@@ -768,18 +916,29 @@ export const BatchStudentEnrollmentModal: React.FC<BatchStudentEnrollmentModalPr
     const clean = (s.lrn || '').trim();
     return clean && existingDbLrns.has(clean);
   }).length;
+  const activeDuplicateNameCount = activeStudents.filter((s) => intraFileDuplicateNameErrors.has(s.id)).length;
+  const activeExistingDbNameCount = activeStudents.filter((s) => existingDbNameMatches.has(s.id)).length;
   const activeErrorCount = activeStudents.filter((s) => s.status === 'error' || Boolean(s.errorMessage)).length;
   const activeReadyCount = activeStudents.filter(
-    (s) => LRN_REGEX.test((s.lrn || '').trim()) && Boolean(s.aral_level) && !getRowLrnError(s) && s.status !== 'error'
+    (s) =>
+      LRN_REGEX.test((s.lrn || '').trim()) &&
+      isValidFullMiddleName(s.middle_name) &&
+      Boolean(s.aral_level) &&
+      !getRowLrnError(s) &&
+      !getRowNameError(s) &&
+      s.status !== 'error'
   ).length;
 
   // Disabled logic for ENROLL buttons
   const canEnrollAll =
     totalCount > 0 &&
     totalNeedLrnCount === 0 &&
+    totalNeedMiddleNameCount === 0 &&
     totalNeedAralCount === 0 &&
     totalDuplicateLrnCount === 0 &&
     totalExistingDbLrnCount === 0 &&
+    totalDuplicateNameCount === 0 &&
+    totalExistingDbNameCount === 0 &&
     totalErrorCount === 0 &&
     !isSubmitting &&
     !isCheckingDbLrns;
@@ -787,9 +946,12 @@ export const BatchStudentEnrollmentModal: React.FC<BatchStudentEnrollmentModalPr
   const canEnrollActive =
     activeTotalCount > 0 &&
     activeNeedLrnCount === 0 &&
+    activeNeedMiddleNameCount === 0 &&
     activeNeedAralCount === 0 &&
     activeDuplicateLrnCount === 0 &&
     activeExistingDbLrnCount === 0 &&
+    activeDuplicateNameCount === 0 &&
+    activeExistingDbNameCount === 0 &&
     activeErrorCount === 0 &&
     !isSubmitting &&
     !isCheckingDbLrns;
@@ -798,16 +960,25 @@ export const BatchStudentEnrollmentModal: React.FC<BatchStudentEnrollmentModalPr
     const isAll = scope === 'all';
     const tCount = isAll ? totalCount : activeTotalCount;
     const needLrn = isAll ? totalNeedLrnCount : activeNeedLrnCount;
+    const needMid = isAll ? totalNeedMiddleNameCount : activeNeedMiddleNameCount;
     const needAral = isAll ? totalNeedAralCount : activeNeedAralCount;
     const dupLrn = isAll ? totalDuplicateLrnCount : activeDuplicateLrnCount;
     const existingDb = isAll ? totalExistingDbLrnCount : activeExistingDbLrnCount;
+    const dupName = isAll ? totalDuplicateNameCount : activeDuplicateNameCount;
+    const existingName = isAll ? totalExistingDbNameCount : activeExistingDbNameCount;
     const errCount = isAll ? totalErrorCount : activeErrorCount;
     const scopeLabel = isAll ? 'in file' : `in ${selectedSheet}`;
 
     if (tCount === 0) return `No students ${scopeLabel}.`;
-    if (isCheckingDbLrns) return 'Checking student LRNs against existing database records...';
+    if (isCheckingDbLrns) return 'Checking student LRNs and names against existing database records...';
     if (errCount > 0) {
       return `Cannot enroll: ${errCount} student(s) encountered errors. Please resolve or remove the affected rows before retrying.`;
+    }
+    if (dupName > 0) {
+      return `Cannot enroll: ${dupName} student(s) have duplicate names in file. Enter distinct full Middle Names or remove duplicate rows.`;
+    }
+    if (existingName > 0) {
+      return `Cannot enroll: ${existingName} student(s) match an existing student name in the system. Enter a distinct full Middle Name or remove already enrolled rows.`;
     }
     if (dupLrn > 0 && existingDb > 0) {
       return `Cannot enroll: ${dupLrn} student(s) have duplicate LRNs in file, and ${existingDb} student(s) already enrolled in system.`;
@@ -817,6 +988,9 @@ export const BatchStudentEnrollmentModal: React.FC<BatchStudentEnrollmentModalPr
     }
     if (existingDb > 0) {
       return `Cannot enroll: ${existingDb} student(s) already enrolled in the system. Please remove or update already enrolled students.`;
+    }
+    if (needMid > 0) {
+      return `Cannot enroll: ${needMid} student(s) need a full Middle Name (or check "No Middle Name") before enrolling.`;
     }
     if (needLrn > 0 && needAral > 0) {
       return `Cannot enroll: ${needLrn} student(s) missing 12-digit LRN, and ${needAral} student(s) missing ARAL Level. All students ${scopeLabel} must have complete details before enrolling.`;
@@ -854,7 +1028,7 @@ export const BatchStudentEnrollmentModal: React.FC<BatchStudentEnrollmentModalPr
       const payload = {
         role: 'student',
         first_name: student.first_name.trim().toUpperCase(),
-        middle_name: student.middle_name.trim().toUpperCase(),
+        middle_name: normalizeMiddleNameInput(student.middle_name),
         last_name: student.last_name.trim().toUpperCase(),
         lrn: student.lrn.trim(),
         grade_level: combinedGradeLevel,
@@ -1076,12 +1250,28 @@ export const BatchStudentEnrollmentModal: React.FC<BatchStudentEnrollmentModalPr
                     <span>{activeExistingDbLrnCount} Already in System</span>
                   </div>
                 )}
+                {activeDuplicateNameCount > 0 && (
+                  <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-rose-300 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/40 font-semibold text-rose-600 dark:text-rose-400 shadow-2xs">
+                    <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+                    <span>{activeDuplicateNameCount} Duplicate Name in File</span>
+                  </div>
+                )}
+                {activeExistingDbNameCount > 0 && (
+                  <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-rose-300 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/40 font-semibold text-rose-600 dark:text-rose-400 shadow-2xs">
+                    <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+                    <span>{activeExistingDbNameCount} Name Already in System</span>
+                  </div>
+                )}
                 {isCheckingDbLrns && (
                   <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-sky-300 dark:border-sky-900/60 bg-sky-50 dark:bg-sky-950/40 font-semibold text-sky-700 dark:text-sky-300 shadow-2xs animate-pulse">
                     <Loader2 className="w-4 h-4 animate-spin" />
                     <span>Checking Database Records...</span>
                   </div>
                 )}
+                <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-100/90 dark:bg-zinc-800/80 font-semibold text-red-600 dark:text-red-400 shadow-2xs">
+                  <XCircle className="w-4 h-4 text-red-500 dark:text-red-400" />
+                  <span>{activeNeedMiddleNameCount} Need Middle Name</span>
+                </div>
                 <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-100/90 dark:bg-zinc-800/80 font-semibold text-red-600 dark:text-red-400 shadow-2xs">
                   <XCircle className="w-4 h-4 text-red-500 dark:text-red-400" />
                   <span>{activeNeedLrnCount} Need LRN</span>
@@ -1246,7 +1436,9 @@ export const BatchStudentEnrollmentModal: React.FC<BatchStudentEnrollmentModalPr
                         <th className="py-2.5 px-3 w-10 text-center border-r border-slate-200 dark:border-zinc-800">#</th>
                         <th className="py-2.5 px-3 min-w-[130px] border-r border-slate-200 dark:border-zinc-800">Last Name</th>
                         <th className="py-2.5 px-3 min-w-[130px] border-r border-slate-200 dark:border-zinc-800">First Name</th>
-                        <th className="py-2.5 px-3 min-w-[75px] border-r border-slate-200 dark:border-zinc-800">M.I.</th>
+                        <th className="py-2.5 px-3 min-w-[145px] border-r border-slate-200 dark:border-zinc-800">
+                          Middle Name <span className="text-red-500">*</span>
+                        </th>
                         <th className="py-2.5 px-3 min-w-[145px] border-r border-slate-200 dark:border-zinc-800">
                           LRN <span className="text-red-500">*</span>
                         </th>
@@ -1272,10 +1464,14 @@ export const BatchStudentEnrollmentModal: React.FC<BatchStudentEnrollmentModalPr
                       ) : (
                         filteredStudents.map((student, idx) => {
                           const lrnError = getRowLrnError(student);
+                          const nameError = getRowNameError(student);
+                          const middleError = getRowMiddleNameError(student);
+                          const isDisambiguated = disambiguatedBaseNameIds.has(student.id);
                           const hasValidLrn = LRN_REGEX.test((student.lrn || '').trim()) && !lrnError;
+                          const hasValidMiddle = !middleError;
                           const hasValidAral = Boolean(student.aral_level);
-                          const isRowReady = hasValidLrn && hasValidAral && student.status !== 'error';
-                          const isErrorRow = Boolean(lrnError) || student.status === 'error';
+                          const isRowReady = hasValidLrn && hasValidMiddle && hasValidAral && !nameError && student.status !== 'error';
+                          const isErrorRow = Boolean(lrnError) || Boolean(nameError) || student.status === 'error';
 
                           return (
                             <tr
@@ -1298,7 +1494,11 @@ export const BatchStudentEnrollmentModal: React.FC<BatchStudentEnrollmentModalPr
                                   type="text"
                                   value={student.last_name}
                                   onChange={(e) => updateStudentField(student.id, 'last_name', e.target.value.toUpperCase())}
-                                  className="w-full px-2 py-1 rounded border border-transparent hover:border-slate-300 dark:hover:border-zinc-700 focus:border-[var(--brand)] bg-transparent uppercase text-xs"
+                                  className={`w-full px-2 py-1 rounded border bg-transparent uppercase text-xs ${
+                                    nameError
+                                      ? 'border-rose-400 bg-rose-50/50 dark:border-rose-700'
+                                      : 'border-transparent hover:border-slate-300 dark:hover:border-zinc-700 focus:border-[var(--brand)]'
+                                  }`}
                                 />
                               </td>
 
@@ -1308,25 +1508,70 @@ export const BatchStudentEnrollmentModal: React.FC<BatchStudentEnrollmentModalPr
                                   type="text"
                                   value={student.first_name}
                                   onChange={(e) => updateStudentField(student.id, 'first_name', e.target.value.toUpperCase())}
-                                  className="w-full px-2 py-1 rounded border border-transparent hover:border-slate-300 dark:hover:border-zinc-700 focus:border-[var(--brand)] bg-transparent uppercase text-xs"
+                                  className={`w-full px-2 py-1 rounded border bg-transparent uppercase text-xs ${
+                                    nameError
+                                      ? 'border-rose-400 bg-rose-50/50 dark:border-rose-700'
+                                      : 'border-transparent hover:border-slate-300 dark:hover:border-zinc-700 focus:border-[var(--brand)]'
+                                  }`}
                                 />
+                                {nameError && (
+                                  <p className="text-[10px] font-semibold text-rose-600 dark:text-rose-400 mt-1 leading-snug normal-case">
+                                    {nameError}
+                                  </p>
+                                )}
+                                {!nameError && isDisambiguated && (
+                                  <p className="text-[10px] font-medium text-blue-600 dark:text-blue-400 mt-1 leading-snug normal-case">
+                                    Same First/Last name — disambiguated by Middle Name
+                                  </p>
+                                )}
                               </td>
 
-                              {/* Middle Initial */}
+                              {/* Middle Name (Required: Full Middle Name or "No Middle Name" checkbox) */}
                               <td className="py-2 px-3 text-slate-600 dark:text-slate-400 uppercase border-r border-slate-200 dark:border-zinc-800">
-                                <input
-                                  type="text"
-                                  maxLength={5}
-                                  value={student.middle_name}
-                                  onChange={(e) => updateStudentField(student.id, 'middle_name', e.target.value.toUpperCase())}
-                                  onBlur={(e) => {
-                                    const val = e.target.value.trim();
-                                    if (val && !val.endsWith('.')) {
-                                      updateStudentField(student.id, 'middle_name', `${val}.`);
-                                    }
-                                  }}
-                                  className="w-full px-1.5 py-1 rounded border border-transparent hover:border-slate-300 dark:hover:border-zinc-700 focus:border-[var(--brand)] bg-transparent uppercase text-xs text-center font-medium"
-                                />
+                                {(() => {
+                                  const hasNoMiddle = isNaMiddleName(student.middle_name);
+                                  return (
+                                    <div className="space-y-1">
+                                      <input
+                                        type="text"
+                                        maxLength={100}
+                                        disabled={hasNoMiddle}
+                                        value={hasNoMiddle ? '' : student.middle_name}
+                                        placeholder={hasNoMiddle ? 'No Middle Name' : 'Full Middle Name'}
+                                        onChange={(e) => updateStudentField(student.id, 'middle_name', e.target.value)}
+                                        onBlur={(e) => {
+                                          const val = e.target.value.trim();
+                                          if (val && isNaMiddleName(val)) {
+                                            updateStudentField(student.id, 'middle_name', 'N/A');
+                                          }
+                                        }}
+                                        className={`w-full px-2 py-1 rounded border uppercase text-xs font-medium focus:outline-none focus:ring-1 focus:ring-[var(--brand)] ${
+                                          hasNoMiddle
+                                            ? 'border-slate-300 bg-slate-200/80 text-slate-400 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-500 opacity-75 cursor-not-allowed select-none'
+                                            : middleError
+                                              ? 'border-red-300 bg-white dark:bg-zinc-800 dark:border-red-700/80 text-slate-900 dark:text-white'
+                                              : 'border-emerald-300/80 bg-emerald-50/30 dark:bg-emerald-950/15 dark:border-emerald-800/60 text-slate-800 dark:text-slate-200'
+                                        }`}
+                                      />
+                                      <label className="inline-flex items-center gap-1.5 text-[10px] font-medium text-slate-500 dark:text-slate-400 cursor-pointer select-none normal-case">
+                                        <input
+                                          type="checkbox"
+                                          checked={hasNoMiddle}
+                                          onChange={(e) =>
+                                            updateStudentField(student.id, 'middle_name', e.target.checked ? 'N/A' : '')
+                                          }
+                                          className="h-3 w-3 rounded border-slate-300 text-[var(--brand)] focus:ring-[var(--brand)] cursor-pointer"
+                                        />
+                                        <span>No Middle Name</span>
+                                      </label>
+                                      {middleError && (
+                                        <p className="text-[10px] font-semibold text-red-600 dark:text-red-400 normal-case leading-snug">
+                                          {middleError}
+                                        </p>
+                                      )}
+                                    </div>
+                                  );
+                                })()}
                               </td>
 
                               {/* LRN (Required 12 digits) */}
@@ -1340,20 +1585,20 @@ export const BatchStudentEnrollmentModal: React.FC<BatchStudentEnrollmentModalPr
                                     placeholder="12-digit LRN"
                                     onChange={(e) => updateStudentField(student.id, 'lrn', e.target.value)}
                                     className={`w-full pl-2 pr-7 py-1 text-xs font-mono font-bold rounded border uppercase shadow-2xs focus:outline-none focus:ring-1 focus:ring-[var(--brand)] dark:bg-zinc-800 dark:text-white ${
-                                      isErrorRow
+                                      Boolean(lrnError) || student.status === 'error'
                                         ? 'border-rose-400 bg-rose-50/60 text-rose-900 dark:border-rose-700 dark:bg-rose-950/30 dark:text-rose-200'
                                         : hasValidLrn
                                         ? 'border-emerald-400 bg-emerald-50/40 text-emerald-900 dark:border-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-300'
                                         : 'border-red-300 bg-white dark:border-red-700/80'
                                     }`}
                                   />
-                                  {isErrorRow ? (
+                                  {Boolean(lrnError) || student.status === 'error' ? (
                                     <AlertCircle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 absolute right-2 top-2" />
                                   ) : hasValidLrn ? (
                                     <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 absolute right-2 top-2" />
                                   ) : null}
                                 </div>
-                                {isErrorRow && (
+                                {(Boolean(lrnError) || student.status === 'error') && (
                                   <p className="text-[10px] font-semibold text-rose-600 dark:text-rose-400 mt-1 flex items-center gap-1">
                                     <span>{student.errorMessage || lrnError}</span>
                                   </p>

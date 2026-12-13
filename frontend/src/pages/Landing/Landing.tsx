@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useOutletContext } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import type { LandingSectionId, PublicLayoutContext } from '../../layouts/PublicLayout';
@@ -384,24 +385,30 @@ export const Landing: React.FC = () => {
         })}
       </div>
 
-      {/* Subtle Gray Side Carousel Arrows (No background circle) */}
-      <button
-        type="button"
-        onClick={() => goToSlide(activeIndex - 1)}
-        aria-label="Previous slide"
-        className="hidden lg:flex items-center justify-center absolute left-2 xl:left-4 top-1/2 -translate-y-1/2 z-20 p-2 bg-transparent border-0 text-slate-400/80 dark:text-slate-500/80 hover:text-slate-700 dark:hover:text-slate-200 transition-colors duration-200 cursor-pointer"
-      >
-        <ChevronLeft className="w-7 h-7" strokeWidth={1.75} />
-      </button>
+      {/* Fixed Viewport Side Carousel Arrows (Consistent position across all slides & scroll states) */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <>
+            <button
+              type="button"
+              onClick={() => goToSlide(activeIndex - 1)}
+              aria-label="Previous slide"
+              className="hidden lg:flex items-center justify-center fixed left-3 xl:left-5 top-1/2 -translate-y-1/2 z-30 p-2 bg-transparent border-0 text-slate-400/80 dark:text-slate-500/80 hover:text-slate-700 dark:hover:text-slate-200 transition-colors duration-200 cursor-pointer"
+            >
+              <ChevronLeft className="w-7 h-7" strokeWidth={1.75} />
+            </button>
 
-      <button
-        type="button"
-        onClick={() => goToSlide(activeIndex + 1)}
-        aria-label="Next slide"
-        className="hidden lg:flex items-center justify-center absolute right-2 xl:right-4 top-1/2 -translate-y-1/2 z-20 p-2 bg-transparent border-0 text-slate-400/80 dark:text-slate-500/80 hover:text-slate-700 dark:hover:text-slate-200 transition-colors duration-200 cursor-pointer"
-      >
-        <ChevronRight className="w-7 h-7" strokeWidth={1.75} />
-      </button>
+            <button
+              type="button"
+              onClick={() => goToSlide(activeIndex + 1)}
+              aria-label="Next slide"
+              className="hidden lg:flex items-center justify-center fixed right-3 xl:right-5 top-1/2 -translate-y-1/2 z-30 p-2 bg-transparent border-0 text-slate-400/80 dark:text-slate-500/80 hover:text-slate-700 dark:hover:text-slate-200 transition-colors duration-200 cursor-pointer"
+            >
+              <ChevronRight className="w-7 h-7" strokeWidth={1.75} />
+            </button>
+          </>,
+          document.body
+        )}
 
       {/* ═══════════════════════════════════════════════════════════════
           FULL-WIDTH EDGE-TO-EDGE HORIZONTAL CAROUSEL STAGE

@@ -6,7 +6,7 @@ import { userService } from '../../services/userService';
 import { academicService } from '../../services/academicService';
 import type { User, Grade, Attendance, TutorCohortHistoryData } from '../../types';
 import { computeStudentRiskRows } from '../../utils/analyticsHelpers';
-import { User as UserIcon, Search, ArrowUpDown, Users, ChevronUp, ChevronDown, AlertCircle, Plus, Check, X } from 'lucide-react';
+import { Search, ArrowUpDown, Users, ChevronUp, ChevronDown, AlertCircle, Plus, Check, X, MoreHorizontal } from 'lucide-react';
 import { TutorCohortFilter } from '../../components/TutorCohortFilter';
 import {
   useTutorCohortFilter,
@@ -140,6 +140,7 @@ export const TutorStudentDirectory: React.FC = () => {
   const enrollClassDropdownRef = useRef<HTMLDivElement>(null);
   const [enrollFirstName, setEnrollFirstName] = useState('');
   const [enrollMiddleName, setEnrollMiddleName] = useState('');
+  const [enrollNoMiddleName, setEnrollNoMiddleName] = useState(false);
   const [enrollLastName, setEnrollLastName] = useState('');
   const [enrollLrn, setEnrollLrn] = useState('');
   const [enrollParentGuardian, setEnrollParentGuardian] = useState('');
@@ -147,6 +148,58 @@ export const TutorStudentDirectory: React.FC = () => {
   const [enrollError, setEnrollError] = useState<string | null>(null);
   const [isEnrolling, setIsEnrolling] = useState(false);
   const [enrollToast, setEnrollToast] = useState<string | null>(null);
+
+  // Three-dot (...) row action menu portal state
+  const [actionMenu, setActionMenu] = useState<{
+    student: User;
+    top: number;
+    right: number;
+    openUpward: boolean;
+  } | null>(null);
+  const actionMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!actionMenu) return;
+    const handleOutside = (e: MouseEvent | TouchEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (actionMenuRef.current && actionMenuRef.current.contains(target as Node)) return;
+      if (target?.closest('[data-tutor-row-action-trigger="true"]')) return;
+      setActionMenu(null);
+    };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setActionMenu(null);
+    };
+    const handleScrollOrResize = () => setActionMenu(null);
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside);
+    document.addEventListener('keydown', handleEscape);
+    window.addEventListener('scroll', handleScrollOrResize, true);
+    window.addEventListener('resize', handleScrollOrResize);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+      document.removeEventListener('keydown', handleEscape);
+      window.removeEventListener('scroll', handleScrollOrResize, true);
+      window.removeEventListener('resize', handleScrollOrResize);
+    };
+  }, [actionMenu]);
+
+  const toggleActionMenu = (student: User, e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    if (actionMenu?.student.id === student.id) {
+      setActionMenu(null);
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const openUpward = spaceBelow < 90 && rect.top > 90;
+    setActionMenu({
+      student,
+      top: openUpward ? rect.top - 4 : rect.bottom + 4,
+      right: Math.max(8, window.innerWidth - rect.right),
+      openUpward,
+    });
+  };
 
   useEffect(() => {
     if (!enrollToast) return;
@@ -196,6 +249,7 @@ export const TutorStudentDirectory: React.FC = () => {
     setIsEnrollClassDropdownOpen(false);
     setEnrollFirstName('');
     setEnrollMiddleName('');
+    setEnrollNoMiddleName(false);
     setEnrollLastName('');
     setEnrollLrn('');
     setEnrollParentGuardian('');
@@ -210,7 +264,8 @@ export const TutorStudentDirectory: React.FC = () => {
     setEnrollError(null);
 
     const fName = enrollFirstName.trim();
-    const mName = enrollMiddleName.trim();
+    const rawMiddle = enrollNoMiddleName ? 'N/A' : enrollMiddleName.trim();
+    const mName = /^n\/?a$/i.test(rawMiddle) ? 'N/A' : rawMiddle;
     const lName = enrollLastName.trim();
     const lrnClean = enrollLrn.trim();
     const parentClean = enrollParentGuardian.trim();
@@ -224,9 +279,20 @@ export const TutorStudentDirectory: React.FC = () => {
       setEnrollError('First Name can only contain letters, spaces, hyphens, and periods.');
       return;
     }
-    if (mName && (!NAME_REGEX.test(mName) || DANGEROUS_INJECTION_PATTERN.test(mName))) {
-      setEnrollError('Middle Name can only contain letters, spaces, hyphens, and periods.');
+    if (!mName) {
+      setEnrollError('Full Middle Name is required. Check "No Middle Name" if the student has none.');
       return;
+    }
+    if (mName !== 'N/A') {
+      if (!NAME_REGEX.test(mName) || DANGEROUS_INJECTION_PATTERN.test(mName)) {
+        setEnrollError('Middle Name can only contain letters, spaces, hyphens, and periods.');
+        return;
+      }
+      const alphaOnly = mName.replace(/[^a-zA-ZñÑ]/g, '');
+      if (alphaOnly.length < 2) {
+        setEnrollError('Please enter the full Middle Name (not just an initial), or check "No Middle Name".');
+        return;
+      }
     }
     if (!lName) {
       setEnrollError('Last Name is required.');
@@ -261,7 +327,7 @@ export const TutorStudentDirectory: React.FC = () => {
       const createdStudent = await userService.createUser({
         role: 'student',
         first_name: fName.toUpperCase(),
-        middle_name: mName ? mName.toUpperCase() : '',
+        middle_name: mName === 'N/A' ? 'N/A' : mName.toUpperCase(),
         last_name: lName.toUpperCase(),
         lrn: lrnClean,
         parent_guardian_name: parentClean ? parentClean.toUpperCase() : '',
@@ -751,14 +817,18 @@ export const TutorStudentDirectory: React.FC = () => {
                             {row.student.contact_number || '—'}
                           </td>
                           <td className="px-2 py-2 text-center whitespace-nowrap border-b border-gray-100 dark:border-[#1A1A1A]">
-                            <Link
-                              to={`/tutor/students/${row.student.id}`}
-                              className="inline-flex items-center justify-center text-gray-400 hover:text-[var(--brand)] hover:bg-gray-100 dark:hover:bg-[#1e1e1e] rounded-md transition-colors cursor-pointer p-1.5 touch-manipulation"
-                              title="View Profile"
-                              aria-label={`View profile for ${row.student.full_name}`}
+                            <button
+                              type="button"
+                              data-tutor-row-action-trigger="true"
+                              onClick={(e) => toggleActionMenu(row.student, e)}
+                              className="inline-flex items-center justify-center p-1.5 rounded-md text-gray-500 hover:text-gray-900 hover:bg-gray-100 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-white/[0.06] transition-colors cursor-pointer touch-manipulation"
+                              title="Actions"
+                              aria-label={`Actions for ${row.student.full_name}`}
+                              aria-haspopup="menu"
+                              aria-expanded={actionMenu?.student.id === row.student.id}
                             >
-                              <UserIcon className="w-4 h-4" />
-                            </Link>
+                              <MoreHorizontal className="w-4 h-4" />
+                            </button>
                           </td>
                         </tr>
                       ))}
@@ -821,14 +891,18 @@ export const TutorStudentDirectory: React.FC = () => {
                             {getAralBadge(row.student.aral_level)}
                           </td>
                           <td className="px-3 sm:px-4 py-2 sm:py-2.5 text-center whitespace-nowrap">
-                            <Link
-                              to={`/tutor/students/${row.student.id}`}
-                              className="inline-flex items-center justify-center text-gray-400 hover:text-[var(--brand)] hover:bg-gray-100 dark:hover:bg-[#1e1e1e] rounded-md transition-colors cursor-pointer p-2 sm:p-1.5 touch-manipulation"
-                              title="View Profile"
-                              aria-label={`View profile for ${row.student.full_name}`}
+                            <button
+                              type="button"
+                              data-tutor-row-action-trigger="true"
+                              onClick={(e) => toggleActionMenu(row.student, e)}
+                              className="inline-flex items-center justify-center p-2 sm:p-1.5 rounded-md text-gray-500 hover:text-gray-900 hover:bg-gray-100 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-white/[0.06] transition-colors cursor-pointer touch-manipulation"
+                              title="Actions"
+                              aria-label={`Actions for ${row.student.full_name}`}
+                              aria-haspopup="menu"
+                              aria-expanded={actionMenu?.student.id === row.student.id}
                             >
-                              <UserIcon className="w-4 h-4" />
-                            </Link>
+                              <MoreHorizontal className="w-4 h-4" />
+                            </button>
                           </td>
                         </tr>
                       ))}
@@ -840,6 +914,33 @@ export const TutorStudentDirectory: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* ── Three-Dot (...) Row Action Menu Portal ────────────────── */}
+      {actionMenu &&
+        createPortal(
+          <div
+            ref={actionMenuRef}
+            role="menu"
+            style={{
+              position: 'fixed',
+              top: `${actionMenu.top}px`,
+              right: `${actionMenu.right}px`,
+              transform: actionMenu.openUpward ? 'translateY(-100%)' : undefined,
+              zIndex: 99999,
+            }}
+            className="w-40 rounded-lg border border-gray-200 dark:border-[#262626] bg-white dark:bg-[#111111] shadow-xl py-1 animate-in fade-in zoom-in-95 duration-100"
+          >
+            <Link
+              to={`/tutor/students/${actionMenu.student.id}`}
+              onClick={() => setActionMenu(null)}
+              role="menuitem"
+              className="block w-full px-3 py-2 text-left text-xs font-semibold text-gray-700 dark:text-slate-200 hover:bg-gray-100 dark:hover:bg-white/[0.06] transition-colors"
+            >
+              View Profile
+            </Link>
+          </div>,
+          document.body
+        )}
 
       {/* ── Enroll Student Modal ───────────────────────────────────── */}
       {shouldRenderEnrollModal &&
@@ -980,22 +1081,38 @@ export const TutorStudentDirectory: React.FC = () => {
                   <div className="space-y-1">
                     <label
                       htmlFor="enroll-middle-name"
-                      className="block text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300"
+                      className="block text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 whitespace-nowrap"
                     >
-                      Middle Name{' '}
-                      <span className="font-normal normal-case tracking-normal text-gray-400 dark:text-slate-500">
-                        (optional)
-                      </span>
+                      Middle Name {!enrollNoMiddleName && <span className="text-red-500">*</span>}
                     </label>
                     <input
                       id="enroll-middle-name"
                       type="text"
-                      disabled={isEnrolling}
-                      value={enrollMiddleName}
+                      required={!enrollNoMiddleName}
+                      disabled={isEnrolling || enrollNoMiddleName}
+                      value={enrollNoMiddleName ? '' : enrollMiddleName}
                       onChange={(e) => setEnrollMiddleName(e.target.value)}
-                      placeholder="e.g. SANTOS"
-                      className="w-full h-9 rounded-lg border border-gray-200 dark:border-[#262626] bg-gray-50 dark:bg-[#161616] px-3 text-xs font-semibold uppercase text-gray-900 dark:text-slate-100 placeholder:normal-case placeholder:font-normal placeholder:text-gray-400 outline-none focus:border-[var(--brand)] focus:bg-white dark:focus:bg-[#111111]"
+                      placeholder={enrollNoMiddleName ? 'None' : 'e.g. SANTOS'}
+                      className={`w-full h-9 rounded-lg border px-3 text-xs font-semibold uppercase placeholder:normal-case placeholder:font-normal outline-none ${
+                        enrollNoMiddleName
+                          ? 'border-gray-200 dark:border-[#222222] bg-gray-100 dark:bg-[#1a1a1a] text-gray-400 dark:text-slate-500 placeholder:text-gray-400 dark:placeholder:text-slate-500 cursor-not-allowed opacity-75'
+                          : 'border-gray-200 dark:border-[#262626] bg-gray-50 dark:bg-[#161616] text-gray-900 dark:text-slate-100 placeholder:text-gray-400 focus:border-[var(--brand)] focus:bg-white dark:focus:bg-[#111111]'
+                      }`}
                     />
+                    <label className="inline-flex items-center gap-1.5 pt-0.5 text-[10.5px] font-medium text-gray-500 dark:text-slate-400 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        disabled={isEnrolling}
+                        checked={enrollNoMiddleName}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setEnrollNoMiddleName(checked);
+                          if (checked) setEnrollMiddleName('');
+                        }}
+                        className="h-3 w-3 rounded border-gray-300 text-[var(--brand)] focus:ring-[var(--brand)] cursor-pointer"
+                      />
+                      No Middle Name
+                    </label>
                   </div>
 
                   <div className="space-y-1">

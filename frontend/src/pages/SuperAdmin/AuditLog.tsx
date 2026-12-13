@@ -64,6 +64,31 @@ interface AuditResponse {
 const formatDateKey = (year: number, month: number, day: number) =>
   `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 
+const formatNumericDateKey = (dateKey?: string | null): string => {
+  if (!dateKey) return '—';
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateKey.trim());
+  if (match) return `${match[2]}/${match[3]}/${match[1]}`;
+  const d = new Date(dateKey);
+  if (isNaN(d.getTime())) return dateKey;
+  return `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}/${d.getFullYear()}`;
+};
+
+const formatCompactAuditTimestamp = (rawTs?: string | null): string => {
+  if (!rawTs) return '—';
+  const trimmed = rawTs.trim();
+  const backendMatch = /^(\d{4})-(\d{2})-(\d{2})\s+(\d{1,2}:\d{2})(?::\d{2})?\s*([AP]M)(?:\s+\w+)?$/i.exec(trimmed);
+  if (backendMatch) {
+    return `${backendMatch[2]}/${backendMatch[3]}/${backendMatch[1]} ${backendMatch[4]} ${backendMatch[5].toUpperCase()}`;
+  }
+  const d = new Date(trimmed);
+  if (isNaN(d.getTime())) return trimmed;
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  const yyyy = d.getFullYear();
+  const timeStr = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  return `${mm}/${dd}/${yyyy} ${timeStr}`;
+};
+
 // ── Custom Calendar Dropdown ──────────────────────────────────────────────────
 const CustomCalendarDropdown: React.FC<{
   selectedDate: string | null;
@@ -257,6 +282,10 @@ const EVENT_CATEGORIES: EventCategoryGroup[] = [
     options: [
       { value: 'USER_CREATED', label: 'User Enrolled / Created' },
       { value: 'USER_UPDATED', label: 'User / Student Details Updated' },
+      { value: 'USER_ARCHIVED_BY_SUPERADMIN', label: 'Account Archived by SuperAdmin' },
+      { value: 'USER_ARCHIVED_BY_ADMIN', label: 'Account Archived by Admin' },
+      { value: 'USER_RESTORED_BY_SUPERADMIN', label: 'Account Restored by SuperAdmin' },
+      { value: 'USER_RESTORED_BY_ADMIN', label: 'Account Restored by Admin' },
       { value: 'USER_ACTIVATED_BY_SUPERADMIN', label: 'Account Activated by SuperAdmin' },
       { value: 'USER_ACTIVATED_BY_ADMIN', label: 'Account Activated by Admin' },
       { value: 'USER_DEACTIVATED_BY_SUPERADMIN', label: 'Account Deactivated by SuperAdmin' },
@@ -454,6 +483,8 @@ const EventFilterDropdown: React.FC<{
 };
 
 // ── Main Page ──────────────────────────────────────────────────────────────────
+const AUDIT_LOG_PAGE_SIZE = 25;
+
 export const AuditLog: React.FC = () => {
   const { user } = useAuth();
   const [data, setData] = useState<AuditResponse | null>(null);
@@ -462,16 +493,47 @@ export const AuditLog: React.FC = () => {
   const [page, setPage] = useState<number>(1);
   const [eventFilter, setEventFilter] = useState<string>('');
   const [dateFilter, setDateFilter] = useState<string | null>(null);
+  const [isFilterOpen, setIsFilterOpen] = useState<boolean>(false);
   const [showCalendarPopover, setShowCalendarPopover] = useState<boolean>(false);
   const [searchFilter, setSearchFilter] = useState<string>('');
   const [searchInput, setSearchInput] = useState<string>('');
   const [showExportModal, setShowExportModal] = useState<boolean>(false);
+  const filterContainerRef = useRef<HTMLDivElement>(null);
+
+  const activeFilterCount = (eventFilter ? 1 : 0) + (dateFilter ? 1 : 0);
+
+  useEffect(() => {
+    if (!isFilterOpen) return;
+    const handleOutside = (e: MouseEvent | TouchEvent) => {
+      if (filterContainerRef.current && !filterContainerRef.current.contains(e.target as Node)) {
+        setIsFilterOpen(false);
+        setShowCalendarPopover(false);
+      }
+    };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsFilterOpen(false);
+        setShowCalendarPopover(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [isFilterOpen]);
 
   const fetchLogs = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const params = new URLSearchParams({ page: String(page) });
+      const params = new URLSearchParams({
+        page: String(page),
+        page_size: String(AUDIT_LOG_PAGE_SIZE),
+      });
       if (eventFilter) params.set('action', eventFilter);
       if (dateFilter) params.set('date', dateFilter);
       if (searchFilter) params.set('search', searchFilter);
@@ -490,7 +552,7 @@ export const AuditLog: React.FC = () => {
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    setSearchFilter(searchInput);
+    setSearchFilter(searchInput.trim());
     setPage(1);
   };
 
@@ -499,144 +561,211 @@ export const AuditLog: React.FC = () => {
     setDateFilter(null);
     setSearchInput('');
     setSearchFilter('');
+    setShowCalendarPopover(false);
     setPage(1);
   };
 
   return (
-    <div className="flex flex-col gap-3.5 sm:gap-5 p-3 sm:p-6 max-w-7xl mx-auto w-full" style={{ fontFamily: 'var(--font-body)' }}>
+    <div className="w-full space-y-2.5" style={{ fontFamily: 'var(--font-body)' }}>
+      {/* ── Main Audit Log Card (Single-Row Toolbar + Compact Single-Screen Table) ── */}
+      <div className="rounded-lg border border-gray-200 dark:border-[#1A1A1A] bg-white dark:bg-[#111111] shadow-xs overflow-hidden">
+        {/* ── Single-Row Top Toolbar ── */}
+        <div className="px-3 py-2 border-b border-gray-100 dark:border-[#1A1A1A] flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2 bg-white dark:bg-[#111111]">
+          <div className="flex items-center gap-2 min-w-0">
+            <h2 className="text-xs font-extrabold uppercase tracking-wider text-gray-800 dark:text-slate-100 truncate">
+              Security Audit Logs
+            </h2>
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-[#1A1A1A] text-slate-600 dark:text-slate-300 border border-slate-200/60 dark:border-[#262626] whitespace-nowrap">
+              <AnimatedCounter value={data?.count ?? 0} /> {(data?.count ?? 0) === 1 ? 'event' : 'events'}
+            </span>
+          </div>
 
-      {/* ── Filters Bar ── */}
-      <form
-        onSubmit={handleSearch}
-        className="p-3 sm:p-5 rounded-md border border-gray-200 dark:border-[#1A1A1A] bg-white dark:bg-[#111111] shadow-sm flex flex-wrap items-end gap-2.5 sm:gap-3"
-      >
-        {/* Filter by Event */}
-        <div className="flex flex-col gap-1.5 w-full sm:flex-1 sm:min-w-[200px]">
-          <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
-            Filter by Event
-          </label>
-          <EventFilterDropdown
-            value={eventFilter}
-            onChange={(val) => {
-              setEventFilter(val);
-              setPage(1);
-            }}
-          />
-        </div>
-
-        {/* Filter by Date */}
-        <div className="flex flex-col gap-1.5 w-full sm:w-auto sm:min-w-[170px]">
-          <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
-            Filter by Date
-          </label>
-          <div className="relative">
-            <button
-              type="button"
-              id="audit-log-calendar-btn"
-              onClick={() => setShowCalendarPopover((prev) => !prev)}
-              className={`w-full h-9 px-3 rounded-xl border text-xs font-semibold flex items-center justify-between gap-2 transition cursor-pointer shadow-2xs ${dateFilter
-                ? 'bg-[var(--brand)] text-white border-[var(--brand)] font-bold'
-                : 'border-gray-200 dark:border-[#1A1A1A] bg-white dark:bg-[#111111] text-gray-700 dark:text-slate-200 hover:border-gray-300 dark:hover:border-[#262626]'
+          <div className="flex flex-wrap sm:flex-nowrap items-center sm:justify-start lg:justify-end gap-2 w-full lg:w-auto min-w-0">
+            {/* Consolidated Filter Button & Popover */}
+            <div ref={filterContainerRef} className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsFilterOpen((prev) => !prev);
+                  setShowCalendarPopover(false);
+                }}
+                aria-expanded={isFilterOpen}
+                aria-haspopup="true"
+                className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-[11px] font-bold transition cursor-pointer whitespace-nowrap ${
+                  activeFilterCount > 0 || isFilterOpen
+                    ? 'border-[var(--brand)] bg-[var(--brand)]/10 text-[var(--brand)] dark:border-blue-500/60 dark:bg-blue-950/40 dark:text-blue-300'
+                    : 'border-gray-200 bg-gray-50 text-gray-700 hover:border-gray-300 hover:bg-gray-100 dark:border-[#222222] dark:bg-[#161616] dark:text-slate-200 dark:hover:border-[#2E2E2E] dark:hover:bg-[#1C1C1C]'
                 }`}
-              title="Filter audit logs by specific date"
-            >
-              <div className="flex items-center gap-2 truncate">
-                <Calendar className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">
-                  {dateFilter
-                    ? new Date(dateFilter + 'T00:00:00').toLocaleDateString(undefined, {
-                      month: 'short',
-                      day: 'numeric',
-                      year: 'numeric',
-                    })
-                    : 'All Dates'}
-                </span>
-              </div>
-              {dateFilter && (
-                <span
-                  role="button"
-                  tabIndex={0}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setDateFilter(null);
-                    setPage(1);
-                  }}
-                  className="p-0.5 rounded-full hover:bg-white/20 transition cursor-pointer shrink-0"
-                  title="Clear date"
-                >
-                  <X className="w-3 h-3" />
-                </span>
+              >
+                <span>Filter</span>
+                {activeFilterCount > 0 && (
+                  <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[var(--brand)] px-1 text-[10px] font-extrabold text-white">
+                    {activeFilterCount}
+                  </span>
+                )}
+                <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-150 ${isFilterOpen ? 'rotate-180' : ''}`} />
+              </button>
+
+              {isFilterOpen && (
+                <div className="absolute left-0 sm:left-auto sm:right-0 top-full z-50 mt-1.5 w-72 sm:w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-gray-200 dark:border-[#222222] bg-white dark:bg-[#111111] shadow-xl p-3.5 space-y-3 animate-in fade-in zoom-in-95 duration-100">
+                  <div className="flex items-center justify-between border-b border-gray-100 dark:border-[#1E1E1E] pb-2">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-gray-700 dark:text-slate-200">
+                      Filter Audit Logs
+                    </span>
+                    {activeFilterCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEventFilter('');
+                          setDateFilter(null);
+                          setShowCalendarPopover(false);
+                          setPage(1);
+                        }}
+                        className="text-[11px] font-semibold text-[var(--brand)] hover:underline cursor-pointer"
+                      >
+                        Clear all
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="space-y-2.5">
+                    <div className="space-y-1">
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400">
+                        Event Type
+                      </label>
+                      <EventFilterDropdown
+                        value={eventFilter}
+                        onChange={(val) => {
+                          setEventFilter(val);
+                          setPage(1);
+                        }}
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400">
+                        Specific Date
+                      </label>
+                      <div className="relative">
+                        <button
+                          type="button"
+                          id="audit-log-calendar-btn"
+                          onClick={() => setShowCalendarPopover((prev) => !prev)}
+                          className={`w-full h-9 px-3 rounded-xl border text-xs font-semibold flex items-center justify-between gap-2 transition cursor-pointer shadow-2xs ${
+                            dateFilter
+                              ? 'bg-[var(--brand)] text-white border-[var(--brand)] font-bold'
+                              : 'border-gray-200 dark:border-[#262626] bg-gray-50 dark:bg-[#161616] text-gray-700 dark:text-slate-200 hover:border-gray-300 dark:hover:border-[#333333]'
+                          }`}
+                          title="Filter audit logs by specific date"
+                        >
+                          <div className="flex items-center gap-2 truncate">
+                            <Calendar className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">
+                              {dateFilter ? formatNumericDateKey(dateFilter) : 'All Dates'}
+                            </span>
+                          </div>
+                          {dateFilter && (
+                            <span
+                              role="button"
+                              tabIndex={0}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setDateFilter(null);
+                                setPage(1);
+                              }}
+                              className="p-0.5 rounded-full hover:bg-white/20 transition cursor-pointer shrink-0"
+                              title="Clear date"
+                            >
+                              <X className="w-3 h-3" />
+                            </span>
+                          )}
+                        </button>
+
+                        {showCalendarPopover && (
+                          <CustomCalendarDropdown
+                            selectedDate={dateFilter}
+                            onSelectDate={(d) => {
+                              setDateFilter(d);
+                              setPage(1);
+                              setShowCalendarPopover(false);
+                            }}
+                            onClear={() => {
+                              setDateFilter(null);
+                              setPage(1);
+                              setShowCalendarPopover(false);
+                            }}
+                            onClose={() => setShowCalendarPopover(false)}
+                          />
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end pt-2 border-t border-gray-100 dark:border-[#1E1E1E]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsFilterOpen(false);
+                        setShowCalendarPopover(false);
+                      }}
+                      className="px-3 py-1 rounded-md bg-[var(--brand)] hover:bg-[var(--brand-dark)] text-white text-[11px] font-bold cursor-pointer transition"
+                    >
+                      Done
+                    </button>
+                  </div>
+                </div>
               )}
-            </button>
+            </div>
 
-            {showCalendarPopover && (
-              <CustomCalendarDropdown
-                selectedDate={dateFilter}
-                onSelectDate={(d) => {
-                  setDateFilter(d);
-                  setPage(1);
-                  setShowCalendarPopover(false);
+            {/* Compact Search Input */}
+            <form onSubmit={handleSearch} className="relative flex flex-1 sm:flex-none sm:w-56 md:w-64 items-center min-w-[160px]">
+              <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-gray-400" />
+              <input
+                type="search"
+                value={searchInput}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSearchInput(val);
+                  if (!val.trim() && searchFilter) {
+                    setSearchFilter('');
+                    setPage(1);
+                  }
                 }}
-                onClear={() => {
-                  setDateFilter(null);
-                  setPage(1);
-                  setShowCalendarPopover(false);
-                }}
-                onClose={() => setShowCalendarPopover(false)}
+                placeholder="Search name, email, or LRN..."
+                className="h-8 w-full rounded-md border border-gray-200 dark:border-[#222222] bg-gray-50 dark:bg-[#161616] pl-8 pr-2.5 text-xs font-medium text-gray-800 dark:text-slate-100 placeholder:text-gray-400 focus:border-[var(--brand)] focus:bg-white dark:focus:bg-[#111111] focus:outline-none transition"
               />
+            </form>
+
+            {/* Clear Button (when any filter/search active) */}
+            {(eventFilter || dateFilter || searchFilter) && (
+              <button
+                type="button"
+                onClick={handleClear}
+                className="h-8 px-2.5 rounded-md text-[11px] font-bold text-slate-600 dark:text-zinc-300 bg-gray-100 hover:bg-gray-200 dark:bg-[#161616] dark:hover:bg-[#222222] border border-gray-200 dark:border-[#262626] transition cursor-pointer whitespace-nowrap shrink-0"
+              >
+                Clear
+              </button>
             )}
-          </div>
-        </div>
 
-        {/* Filter by Name, Email, or LRN */}
-        <div className="flex flex-col gap-1.5 w-full sm:flex-1 sm:min-w-[200px]">
-          <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
-            Filter by Name, Email, or LRN
-          </label>
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 dark:text-zinc-500 pointer-events-none" />
-            <input
-              type="text"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search name, email, or LRN…"
-              className="w-full h-9 pl-9 pr-3 rounded-xl border border-gray-200 dark:border-[#1A1A1A] bg-white dark:bg-[#111111] text-xs font-semibold text-gray-700 dark:text-slate-200 placeholder:text-slate-400 placeholder:font-normal outline-none transition focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--brand)]/20 shadow-2xs"
-            />
-          </div>
-        </div>
-
-        {/* Action Buttons */}
-        <div className="flex items-center gap-2 w-full sm:w-auto justify-end sm:justify-start">
-          {(eventFilter || dateFilter || searchFilter || searchInput) && (
+            {/* Export Audit Log */}
             <button
               type="button"
-              onClick={handleClear}
-              className="h-9 px-3.5 flex-1 sm:flex-initial rounded-xl text-xs font-bold text-slate-600 dark:text-zinc-400 bg-gray-100 hover:bg-gray-200 dark:bg-[#111111] dark:hover:bg-[#1a1a1a] border border-gray-200 dark:border-[#1A1A1A] transition cursor-pointer shadow-2xs"
+              onClick={() => setShowExportModal(true)}
+              title="Export Audit Logs"
+              className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-[var(--brand)] hover:bg-[var(--brand-dark)] px-3 text-[11px] font-bold text-white transition cursor-pointer shrink-0 whitespace-nowrap shadow-xs"
             >
-              Clear
+              <Download className="w-3.5 h-3.5 text-white" />
+              <span>Export<span className="hidden sm:inline"> Audit Log</span></span>
             </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setShowExportModal(true)}
-            title="Export Audit Logs"
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[var(--brand)] px-2.5 sm:px-3.5 py-2 text-xs font-bold text-white transition-all hover:bg-[var(--brand-hover)] cursor-pointer flex-1 sm:flex-initial shrink-0 whitespace-nowrap shadow-xs h-9"
-          >
-            <Download className="w-3.5 h-3.5 text-white" />
-            <span>Export<span className="hidden sm:inline"> Audit Log</span></span>
-          </button>
+          </div>
         </div>
-      </form>
 
-      {/* ── Log Table Container (30 records per page) ── */}
-      <div className="rounded-md border border-gray-200 dark:border-[#1A1A1A] bg-white dark:bg-[#111111] shadow-sm overflow-hidden">
-
-        {/* Active Filters (if any) */}
+        {/* Active Filters Strip (if any) */}
         {(eventFilter || dateFilter || searchFilter) && (
-          <div className="px-3.5 sm:px-5 py-2 sm:py-2.5 border-b border-gray-100 dark:border-[#1A1A1A] flex flex-wrap items-center gap-1.5 sm:gap-2 bg-gray-50/50 dark:bg-[#111111]">
-            <span className="text-[11px] font-semibold text-slate-400">Active Filters:</span>
+          <div className="px-3 py-1.5 border-b border-gray-100 dark:border-[#1A1A1A] flex flex-wrap items-center gap-1.5 bg-gray-50/50 dark:bg-[#111111]">
+            <span className="text-[10px] font-semibold text-slate-400">Active Filters:</span>
             {eventFilter && (
-              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border border-slate-200 dark:border-zinc-700 flex items-center gap-1.5">
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border border-slate-200 dark:border-zinc-700 flex items-center gap-1">
                 Event: {getEventLabel(eventFilter)}
                 <button
                   type="button"
@@ -647,14 +776,14 @@ export const AuditLog: React.FC = () => {
                   className="hover:text-slate-900 dark:hover:text-white cursor-pointer"
                   title="Remove event filter"
                 >
-                  <X className="w-3 h-3" />
+                  <X className="w-2.5 h-2.5" />
                 </button>
               </span>
             )}
             {dateFilter && (
-              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 flex items-center gap-1.5">
-                <Calendar className="w-3 h-3" />
-                Date: {new Date(dateFilter + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 flex items-center gap-1">
+                <Calendar className="w-2.5 h-2.5" />
+                Date: {formatNumericDateKey(dateFilter)}
                 <button
                   type="button"
                   onClick={() => {
@@ -664,12 +793,12 @@ export const AuditLog: React.FC = () => {
                   className="hover:text-emerald-900 dark:hover:text-white cursor-pointer"
                   title="Remove date filter"
                 >
-                  <X className="w-3 h-3" />
+                  <X className="w-2.5 h-2.5" />
                 </button>
               </span>
             )}
             {searchFilter && (
-              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border border-slate-200 dark:border-zinc-700 flex items-center gap-1.5">
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border border-slate-200 dark:border-zinc-700 flex items-center gap-1">
                 Query: {searchFilter}
                 <button
                   type="button"
@@ -681,7 +810,7 @@ export const AuditLog: React.FC = () => {
                   className="hover:text-slate-900 dark:hover:text-white cursor-pointer"
                   title="Remove query filter"
                 >
-                  <X className="w-3 h-3" />
+                  <X className="w-2.5 h-2.5" />
                 </button>
               </span>
             )}
@@ -689,21 +818,21 @@ export const AuditLog: React.FC = () => {
         )}
 
         {loading ? (
-          <div className="p-6 space-y-3">
-            {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
-              <div key={i} className="h-10 bg-slate-100 dark:bg-zinc-900 rounded-lg animate-pulse" />
+          <div className="p-3 space-y-1.5">
+            {Array.from({ length: 10 }).map((_, i) => (
+              <div key={i} className="h-6 bg-slate-100 dark:bg-zinc-900 rounded animate-pulse" />
             ))}
           </div>
         ) : error ? (
-          <div className="p-12 text-center">
-            <div className="w-12 h-12 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 flex items-center justify-center mx-auto mb-3">
-              <AlertTriangle className="w-6 h-6 text-rose-600" />
+          <div className="p-10 text-center">
+            <div className="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 flex items-center justify-center mx-auto mb-2.5">
+              <AlertTriangle className="w-5 h-5 text-rose-600" />
             </div>
-            <p className="text-sm font-bold text-rose-800 dark:text-rose-200">{error}</p>
-            <p className="text-xs text-slate-400 dark:text-zinc-500 mt-1">Make sure you are signed in as SuperAdmin or Admin.</p>
+            <p className="text-xs font-bold text-rose-800 dark:text-rose-200">{error}</p>
+            <p className="text-[11px] text-slate-400 dark:text-zinc-500 mt-1">Make sure you are signed in as SuperAdmin or Admin.</p>
           </div>
         ) : !data || data.results.length === 0 ? (
-          <div className="p-12 text-center text-xs text-slate-500 dark:text-zinc-400 bg-white dark:bg-[#0A0A0A]">
+          <div className="p-10 text-center text-xs text-slate-500 dark:text-zinc-400 bg-white dark:bg-[#0A0A0A]">
             No audit events match your filters.
           </div>
         ) : (
@@ -711,49 +840,59 @@ export const AuditLog: React.FC = () => {
             {/* ── Mobile View (< 768px): Sticky Event & Timestamp with Horizontal Scrolling Details ── */}
             <div className="md:hidden overflow-x-auto table-scroll-container mobile-scroll-table w-full">
               <table className="w-full text-left text-xs divide-y divide-gray-100 dark:divide-[#1A1A1A]">
-                <thead className="sticky top-0 z-20 bg-gray-50 dark:bg-[#111111] font-bold text-[11px] uppercase tracking-wider text-gray-400 dark:text-slate-400 shadow-xs">
+                <thead className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] font-extrabold text-[10px] uppercase tracking-wider text-gray-600 dark:text-slate-300 shadow-xs">
                   <tr>
-                    <th className="sticky left-0 top-0 z-30 bg-gray-50 dark:bg-[#111111] w-[135px] min-w-[135px] max-w-[135px] px-3 py-2 text-left whitespace-nowrap shadow-[3px_0_5px_-1px_rgba(0,0,0,0.06)] dark:shadow-[3px_0_5px_-1px_rgba(0,0,0,0.5)] border-b border-r border-gray-100 dark:border-[#1A1A1A]">
+                    <th className="sticky left-0 top-0 z-30 bg-gray-50 dark:bg-[#151515] w-[140px] min-w-[140px] max-w-[140px] px-2.5 py-2 text-left whitespace-nowrap shadow-[3px_0_5px_-1px_rgba(0,0,0,0.06)] dark:shadow-[3px_0_5px_-1px_rgba(0,0,0,0.5)] border-b border-r border-gray-200 dark:border-[#222222]">
                       EVENT & TIME
                     </th>
-                    <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#111111] border-b border-gray-100 dark:border-[#1A1A1A] px-3 py-2 text-left whitespace-nowrap min-w-[120px]">
+                    <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] border-b border-r border-gray-100 dark:border-[#1A1A1A] px-2.5 py-2 text-left whitespace-nowrap min-w-[120px]">
                       TARGET
                     </th>
-                    <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#111111] border-b border-gray-100 dark:border-[#1A1A1A] px-3 py-2 text-left whitespace-nowrap min-w-[120px]">
+                    <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] border-b border-r border-gray-100 dark:border-[#1A1A1A] px-2.5 py-2 text-left whitespace-nowrap min-w-[120px]">
                       ACTOR
                     </th>
-                    <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#111111] border-b border-gray-100 dark:border-[#1A1A1A] px-3 py-2 text-center whitespace-nowrap min-w-[80px]">
+                    <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] border-b border-r border-gray-100 dark:border-[#1A1A1A] px-2 py-2 text-center whitespace-nowrap min-w-[75px]">
                       ROLE
                     </th>
-                    <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#111111] border-b border-gray-100 dark:border-[#1A1A1A] px-3 py-2 text-left whitespace-nowrap min-w-[140px]">
+                    <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] border-b border-r border-gray-100 dark:border-[#1A1A1A] px-2.5 py-2 text-left whitespace-nowrap min-w-[140px]">
                       EMAIL
                     </th>
-                    <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#111111] border-b border-gray-100 dark:border-[#1A1A1A] px-3 py-2 text-center whitespace-nowrap min-w-[110px]">
+                    <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] border-b border-gray-100 dark:border-[#1A1A1A] px-2 py-2 text-center whitespace-nowrap min-w-[105px]">
                       LRN
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A] bg-white dark:bg-[#0A0A0A]">
-                  {data.results.map((log) => {
+                <tbody className="bg-white dark:bg-[#0A0A0A]">
+                  {data.results.map((log, index) => {
+                    const isEvenRow = index % 2 === 1;
                     return (
                       <tr
                         key={log.id}
-                        className="group transition-colors hover:bg-gray-50/80 dark:hover:bg-white/[0.02]"
+                        className={`group transition-colors hover:bg-blue-50/40 dark:hover:bg-white/[0.04] ${
+                          isEvenRow ? 'bg-slate-50/80 dark:bg-[#141414]' : 'bg-white dark:bg-[#0A0A0A]'
+                        }`}
                       >
                         {/* Pinned Sticky Column: Event Name + Timestamp underneath */}
-                        <td className="sticky left-0 z-10 bg-white dark:bg-[#0A0A0A] w-[135px] min-w-[135px] max-w-[135px] px-3 py-2.5 shadow-[3px_0_5px_-1px_rgba(0,0,0,0.06)] dark:shadow-[3px_0_5px_-1px_rgba(0,0,0,0.5)] border-r border-gray-100 dark:border-[#1A1A1A]">
+                        <td
+                          className={`sticky left-0 z-10 w-[140px] min-w-[140px] max-w-[140px] px-2.5 py-1.5 shadow-[3px_0_5px_-1px_rgba(0,0,0,0.06)] dark:shadow-[3px_0_5px_-1px_rgba(0,0,0,0.5)] border-b border-r border-gray-200 dark:border-[#222222] transition-colors ${
+                            isEvenRow ? 'bg-slate-50 dark:bg-[#141414]' : 'bg-white dark:bg-[#0A0A0A]'
+                          } group-hover:bg-blue-50/70 dark:group-hover:bg-[#1a1a1a]`}
+                        >
                           <div className="flex flex-col min-w-0">
-                            <span className="font-bold text-[11px] text-gray-900 dark:text-slate-100 truncate leading-snug" title={`${getEventLabel(log.action)} (${log.action})`}>
+                            <span className="font-bold text-[10.5px] text-gray-900 dark:text-slate-100 truncate leading-snug" title={`${getEventLabel(log.action)} (${log.action})`}>
                               {getEventLabel(log.action)}
                             </span>
-                            <span className="text-[10px] font-mono text-gray-400 dark:text-slate-500 truncate mt-0.5">
-                              {log.timestamp}
+                            <span
+                              className="text-[9.5px] font-mono text-gray-400 dark:text-slate-500 truncate mt-0.5"
+                              title={log.timestamp}
+                            >
+                              {formatCompactAuditTimestamp(log.timestamp)}
                             </span>
                           </div>
                         </td>
 
                         {/* TARGET */}
-                        <td className="px-3 py-2.5 text-xs whitespace-nowrap max-w-[140px] truncate" title={log.details?.change_summary || (getTargetDisplay(log) !== '—' ? getTargetDisplay(log) : undefined)}>
+                        <td className="px-2.5 py-1.5 text-[11px] whitespace-nowrap max-w-[140px] truncate border-b border-r border-gray-100 dark:border-[#1A1A1A]" title={log.details?.change_summary || (getTargetDisplay(log) !== '—' ? getTargetDisplay(log) : undefined)}>
                           {(() => {
                             const target = getTargetDisplay(log);
                             if (target === '—') return <span className="text-gray-400 dark:text-slate-500">—</span>;
@@ -766,24 +905,24 @@ export const AuditLog: React.FC = () => {
                         </td>
 
                         {/* ACTOR NAME */}
-                        <td className="px-3 py-2.5 font-semibold text-gray-900 dark:text-slate-100 whitespace-nowrap text-xs">
+                        <td className="px-2.5 py-1.5 font-semibold text-gray-900 dark:text-slate-100 whitespace-nowrap text-[11px] border-b border-r border-gray-100 dark:border-[#1A1A1A]">
                           {log.name || 'System'}
                         </td>
 
                         {/* ROLE */}
-                        <td className="px-3 py-2.5 text-center whitespace-nowrap text-[11px] font-medium text-gray-700 dark:text-slate-300">
+                        <td className="px-2 py-1.5 text-center whitespace-nowrap text-[10.5px] font-medium text-gray-700 dark:text-slate-300 border-b border-r border-gray-100 dark:border-[#1A1A1A]">
                           {log.role || '—'}
                         </td>
 
                         {/* EMAIL */}
-                        <td className="px-3 py-2.5 text-xs text-gray-600 dark:text-slate-300 whitespace-nowrap">
+                        <td className="px-2.5 py-1.5 text-[11px] text-gray-600 dark:text-slate-300 whitespace-nowrap border-b border-r border-gray-100 dark:border-[#1A1A1A]">
                           {log.role?.toLowerCase() === 'student' || log.email?.includes('@aralert.local') || log.email?.startsWith('student-')
                             ? '—'
                             : (log.email || '—')}
                         </td>
 
                         {/* LRN */}
-                        <td className="px-3 py-2.5 text-center text-xs font-mono text-gray-700 dark:text-slate-300 whitespace-nowrap">
+                        <td className="px-2 py-1.5 text-center text-[11px] font-mono text-gray-700 dark:text-slate-300 whitespace-nowrap border-b border-gray-100 dark:border-[#1A1A1A]">
                           {log.lrn || '—'}
                         </td>
                       </tr>
@@ -793,83 +932,110 @@ export const AuditLog: React.FC = () => {
               </table>
             </div>
 
-            {/* ── Desktop View (>= 768px): Original Full-Width Table ── */}
-            <div className="hidden md:block overflow-x-auto mobile-scroll-table">
-              <table className="min-w-[760px] w-full divide-y divide-gray-100 dark:divide-[#1A1A1A] text-left text-sm font-normal">
-                <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] shadow-xs">
-                  <tr className="divide-x divide-gray-100 dark:divide-[#1A1A1A] bg-gray-50 dark:bg-[#111111]">
-                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400 whitespace-nowrap">
+            {/* ── Desktop View (>= 768px): Compact Single-Screen Table (Matches User Management) ── */}
+            <div className="hidden md:block overflow-x-auto table-scroll-container mobile-scroll-table w-full">
+              <table className="w-full divide-y divide-gray-100 dark:divide-[#1A1A1A] text-left text-[10px] xl:text-[10.5px] leading-tight font-normal">
+                <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] shadow-xs">
+                  <tr className="divide-x divide-gray-100 dark:divide-[#1A1A1A] bg-gray-50 dark:bg-[#151515]">
+                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] w-7 px-1.5 py-1.5 text-center text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap">
+                      #
+                    </th>
+                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap">
                       TIMESTAMP
                     </th>
-                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400 whitespace-nowrap">
+                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap">
                       EVENT
                     </th>
-                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-3 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400 whitespace-nowrap max-w-[150px]">
+                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap">
                       TARGET
                     </th>
-                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400 whitespace-nowrap">
+                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap">
                       NAME
                     </th>
-                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400 whitespace-nowrap">
+                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-1.5 py-1.5 text-center text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap">
                       ROLE
                     </th>
-                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400 whitespace-nowrap">
+                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap">
                       EMAIL
                     </th>
-                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400 whitespace-nowrap">
+                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-center text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap">
                       LRN
                     </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A] bg-white dark:bg-[#0A0A0A]">
-                  {data.results.map((log) => {
+                  {data.results.map((log, index) => {
+                    const displayEmail =
+                      log.role?.toLowerCase() === 'student' ||
+                      log.email?.includes('@aralert.local') ||
+                      log.email?.startsWith('student-')
+                        ? '—'
+                        : log.email || '—';
+                    const target = getTargetDisplay(log);
+
                     return (
                       <tr
                         key={log.id}
-                        className="group divide-x divide-gray-100 dark:divide-[#1A1A1A] transition-colors hover:bg-gray-50/80 dark:hover:bg-white/[0.02]"
+                        className="group divide-x divide-gray-100 dark:divide-[#1A1A1A] transition-colors odd:bg-white even:bg-slate-50/75 dark:odd:bg-[#0A0A0A] dark:even:bg-[#141414] hover:bg-blue-50/40 dark:hover:bg-white/[0.04]"
                       >
+                        {/* Row Number */}
+                        <td className="px-1.5 py-1 text-center font-normal text-gray-400 dark:text-slate-500 whitespace-nowrap">
+                          {(page - 1) * AUDIT_LOG_PAGE_SIZE + index + 1}
+                        </td>
+
                         {/* TIMESTAMP */}
-                        <td className="px-4 py-3 text-xs font-mono text-gray-600 dark:text-slate-300 whitespace-nowrap">
-                          {log.timestamp}
+                        <td
+                          className="px-2 py-1 font-mono text-gray-600 dark:text-slate-300 whitespace-nowrap"
+                          title={log.timestamp}
+                        >
+                          {formatCompactAuditTimestamp(log.timestamp)}
                         </td>
 
                         {/* EVENT */}
-                        <td className="px-4 py-3 whitespace-nowrap text-xs font-semibold text-gray-900 dark:text-slate-100" title={log.action}>
+                        <td
+                          className="px-2 py-1 font-semibold text-gray-900 dark:text-slate-100 whitespace-nowrap max-w-[190px] xl:max-w-[230px] truncate"
+                          title={`${getEventLabel(log.action)} (${log.action})`}
+                        >
                           {getEventLabel(log.action)}
                         </td>
 
                         {/* TARGET */}
-                        <td className="px-3 py-3 whitespace-nowrap text-xs max-w-[150px] truncate" title={log.details?.change_summary || (getTargetDisplay(log) !== '—' ? getTargetDisplay(log) : undefined)}>
-                          {(() => {
-                            const target = getTargetDisplay(log);
-                            if (target === '—') return <span className="text-gray-400 dark:text-slate-500">—</span>;
-                            return (
-                              <span className="font-semibold text-gray-900 dark:text-slate-100">
-                                {target}
-                              </span>
-                            );
-                          })()}
+                        <td
+                          className="px-2 py-1 whitespace-nowrap max-w-[150px] xl:max-w-[180px] truncate"
+                          title={log.details?.change_summary || (target !== '—' ? target : undefined)}
+                        >
+                          {target === '—' ? (
+                            <span className="text-gray-400 dark:text-slate-500">—</span>
+                          ) : (
+                            <span className="font-semibold text-gray-900 dark:text-slate-100">
+                              {target}
+                            </span>
+                          )}
                         </td>
 
                         {/* NAME */}
-                        <td className="px-4 py-3 font-semibold text-gray-900 dark:text-slate-100 whitespace-nowrap">
+                        <td
+                          className="px-2 py-1 font-semibold text-gray-900 dark:text-slate-100 whitespace-nowrap max-w-[150px] xl:max-w-[180px] truncate"
+                          title={log.name || 'System'}
+                        >
                           {log.name || 'System'}
                         </td>
 
                         {/* ROLE */}
-                        <td className="px-4 py-3 whitespace-nowrap text-xs font-medium text-gray-700 dark:text-slate-300">
+                        <td className="px-1.5 py-1 text-center whitespace-nowrap font-medium text-gray-700 dark:text-slate-300">
                           {log.role || '—'}
                         </td>
 
                         {/* EMAIL */}
-                        <td className="px-4 py-3 text-xs text-gray-600 dark:text-slate-300 whitespace-nowrap">
-                          {log.role?.toLowerCase() === 'student' || log.email?.includes('@aralert.local') || log.email?.startsWith('student-')
-                            ? '—'
-                            : (log.email || '—')}
+                        <td
+                          className="px-2 py-1 text-gray-600 dark:text-slate-300 whitespace-nowrap max-w-[165px] xl:max-w-[205px] truncate"
+                          title={displayEmail !== '—' ? displayEmail : undefined}
+                        >
+                          {displayEmail}
                         </td>
 
                         {/* LRN */}
-                        <td className="px-4 py-3 text-xs font-mono text-gray-700 dark:text-slate-300 whitespace-nowrap">
+                        <td className="px-2 py-1 text-center font-mono text-gray-700 dark:text-slate-300 whitespace-nowrap">
                           {log.lrn || '—'}
                         </td>
                       </tr>
@@ -881,20 +1047,16 @@ export const AuditLog: React.FC = () => {
           </>
         )}
 
-        {/* ── Pagination Footer ── */}
+        {/* ── Compact Pagination Footer ── */}
         {data && data.count > 0 && (
           <TablePagination
             currentPage={page}
             totalItems={data.count}
             totalPages={data.total_pages}
-            pageSize={30}
+            pageSize={AUDIT_LOG_PAGE_SIZE}
             onPageChange={setPage}
-            customShowingText={
-              <span>
-                Showing <strong className="font-semibold text-gray-800 dark:text-slate-200">{data.results.length}</strong> of{' '}
-                <strong className="font-semibold text-gray-800 dark:text-slate-200"><AnimatedCounter value={data.count} /></strong> events (30 per page)
-              </span>
-            }
+            itemLabel="events"
+            className="!py-1.5"
           />
         )}
       </div>

@@ -69,6 +69,26 @@ class User(AbstractBaseUser, PermissionsMixin):
     is_active = models.BooleanField(default=True)
     is_staff  = models.BooleanField(default=False)
 
+    # Controlled User Archiving fields
+    is_archived = models.BooleanField(
+        default=False,
+        verbose_name='Archived Account',
+        help_text='Indicates whether this account has been moved to the dedicated Archived Users view.',
+    )
+    archive_reason = models.CharField(
+        max_length=150,
+        blank=True,
+        default='',
+        verbose_name='Archive Reason',
+        help_text='Predefined administrative reason selected when archiving this account.',
+    )
+    archived_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name='Archived At',
+        help_text='Timestamp when this account was archived.',
+    )
+
     # Student-specific fields — kept here for JWT-based student auth
     lrn = models.CharField(
         max_length=12,
@@ -213,18 +233,20 @@ class User(AbstractBaseUser, PermissionsMixin):
     def __str__(self):
         return f'{self.email} ({self.get_full_name()})'
 
-    def get_full_name(self):
+    def get_full_name(self, full_middle=False):
         """
         Return name formatted according to role:
-        - student: LASTNAME, FIRSTNAME M.I. (e.g. 'DELA CRUZ, JUAN P.')
+        - student: LASTNAME, FIRSTNAME M.I. (or LASTNAME, FIRSTNAME FULL_MIDDLE when full_middle=True)
         - staff / faculty / others: FIRST_NAME [MIDDLE_INITIAL.] LAST_NAME
-        All uppercase.
+        Treats 'N/A' / 'NA' middle names as absent for display. All uppercase.
         """
         fn = self.first_name.upper().strip() if self.first_name else ''
         ln = self.last_name.upper().strip()  if self.last_name  else ''
+        raw_mid = self.middle_name.upper().strip() if self.middle_name else ''
+        is_na_mid = raw_mid in ('N/A', 'NA')
         mi = ''
-        if self.middle_name and self.middle_name.strip():
-            mi = f'{self.middle_name.strip()[0].upper()}.'
+        if raw_mid and not is_na_mid:
+            mi = raw_mid if full_middle else f'{raw_mid[0]}.'
 
         if self.role == 'student':
             if ln and fn:

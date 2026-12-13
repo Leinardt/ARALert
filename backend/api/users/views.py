@@ -13,6 +13,7 @@ from django.db import transaction
 from django.db.models import Avg, Case, Count, IntegerField, Q, Value, When
 from django.db.models.functions import Lower
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import generics, status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -67,7 +68,7 @@ class UserStatsView(APIView):
     permission_classes = [IsAdmin]
 
     def get(self, request):
-        base_qs = User.objects.filter(is_superuser=False).exclude(role='student', is_active=False)
+        base_qs = User.objects.filter(is_superuser=False, is_archived=False, is_active=True)
         if not request.user.is_superuser:
             base_qs = base_qs.exclude(role='admin')
 
@@ -94,7 +95,9 @@ class UserStatsView(APIView):
         try:
             from apps.academics.models import ApiAttendance, ApiGrade
 
-            att_aggregates = ApiAttendance.objects.exclude(role='student', user__is_active=False).aggregate(
+            att_aggregates = ApiAttendance.objects.exclude(
+                Q(role='student') & (Q(user__is_active=False) | Q(user__is_archived=True))
+            ).aggregate(
                 total_logs=Count('id'),
                 present=Count('id', filter=Q(status__iexact='present')),
                 absent=Count('id', filter=Q(status__iexact='absent')),
@@ -103,7 +106,11 @@ class UserStatsView(APIView):
             present_att = att_aggregates['present'] or 0
             absent_att = att_aggregates['absent'] or 0
 
-            score_aggregates = ApiGrade.objects.filter(score__isnull=False, student__is_active=True).aggregate(
+            score_aggregates = ApiGrade.objects.filter(
+                score__isnull=False,
+                student__is_active=True,
+                student__is_archived=False,
+            ).aggregate(
                 avg_score=Avg('score'),
                 total_assessments=Count('id'),
             )
@@ -169,21 +176,32 @@ class UserListCreateView(generics.ListCreateAPIView):
             return User.objects.none()
 
         role = self.request.query_params.get('role', '').strip()
+        archived_only = self.request.query_params.get('archived', '').strip().lower() in ('true', '1')
 
-        # SuperAdmin accounts are only visible to authenticated superusers
-        if user.is_superuser:
-            if role == 'superadmin':
-                queryset = User.objects.filter(is_superuser=True).select_related('assigned_tutor')
+        # Dedicated Archived Users view (Admin / SuperAdmin only) — includes archived and any legacy inactive users
+        if archived_only:
+            archived_filter = Q(is_archived=True) | Q(is_active=False)
+            if user.is_superuser:
+                queryset = User.objects.filter(archived_filter).select_related('assigned_tutor')
+            elif getattr(user, 'role', None) == 'admin':
+                queryset = User.objects.filter(archived_filter, is_superuser=False).exclude(role='admin').select_related('assigned_tutor')
             else:
-                queryset = User.objects.filter(is_superuser=False).exclude(role='student', is_active=False).select_related('assigned_tutor')
+                return User.objects.none()
         else:
-            # School Admins and lower cannot view SuperAdmins or Admins
-            queryset = User.objects.filter(is_superuser=False).exclude(role='admin').exclude(role='student', is_active=False).select_related('assigned_tutor')
+            # Main User Management and active directory queries return Active, non-archived users only
+            if user.is_superuser:
+                if role == 'superadmin':
+                    queryset = User.objects.filter(is_superuser=True, is_archived=False, is_active=True).select_related('assigned_tutor')
+                else:
+                    queryset = User.objects.filter(is_superuser=False, is_archived=False, is_active=True).select_related('assigned_tutor')
+            else:
+                # School Admins and lower cannot view SuperAdmins or Admins
+                queryset = User.objects.filter(is_superuser=False, is_archived=False, is_active=True).exclude(role='admin').select_related('assigned_tutor')
 
         if not user.is_superuser and getattr(user, 'role', None) == 'tutor':
             if role == 'principal':
-                return queryset.filter(role='principal', is_active=True)
-            return queryset.filter(assigned_tutor=user, role='student', is_active=True)
+                return queryset.filter(role='principal', is_active=True, is_archived=False)
+            return queryset.filter(assigned_tutor=user, role='student', is_active=True, is_archived=False)
 
         role = self.request.query_params.get('role', '').strip()
 
@@ -212,7 +230,7 @@ class UserListCreateView(generics.ListCreateAPIView):
         aral_level = self.request.query_params.get('aral_level', '').strip()
         if aral_level:
             queryset = queryset.filter(aral_level__icontains=aral_level)
-        elif (role == 'student' or not role) and not include_graduated:
+        elif not archived_only and (role == 'student' or not role) and not include_graduated:
             # Graduated students are archived and must not appear in active student user management
             queryset = queryset.exclude(aral_level='graduated')
 
@@ -241,8 +259,11 @@ class UserListCreateView(generics.ListCreateAPIView):
                         | Q(lrn__istartswith=token_clean)
                     )
 
-        if role and role != 'superadmin':
-            if role == 'staff':
+        if role:
+            if role == 'superadmin':
+                if user.is_superuser:
+                    queryset = queryset.filter(is_superuser=True)
+            elif role == 'staff':
                 queryset = queryset.filter(role__in=['admin', 'principal', 'faculty', 'tutor'])
             else:
                 queryset = queryset.filter(role=role)
@@ -250,10 +271,10 @@ class UserListCreateView(generics.ListCreateAPIView):
         status_filter = self.request.query_params.get('status', '').strip()
         if status_filter == 'active':
             queryset = queryset.filter(is_active=True)
-        elif status_filter == 'inactive':
+        elif status_filter in ('inactive', 'dropped'):
             queryset = queryset.filter(is_active=False)
 
-        ordering = self.request.query_params.get('ordering', 'last_name')
+        ordering = self.request.query_params.get('ordering', '-archived_at' if archived_only else 'last_name')
         if ordering in ['last_name', 'first_name', 'name']:
             queryset = queryset.order_by('last_name', 'first_name')
         elif ordering in ['-last_name', '-first_name', '-name']:
@@ -298,6 +319,8 @@ class UserListCreateView(generics.ListCreateAPIView):
                 'date_joined', '-date_joined',
                 'last_login', '-last_login',
                 'username', '-username',
+                'archived_at', '-archived_at',
+                'archive_reason', '-archive_reason',
             ]
             if ordering in allowed_orderings:
                 queryset = queryset.order_by(ordering)
@@ -347,6 +370,21 @@ class UserListCreateView(generics.ListCreateAPIView):
 
                 request._cached_enrollments_map = enrollments_map
                 request._cached_history_map = history_map
+
+                # Precompute duplicate student (last_name, first_name) pairs across active students
+                # so UserListSerializer automatically expands full middle names even across pages.
+                dup_rows = (
+                    User.objects.filter(role='student', is_active=True)
+                    .annotate(ln_l=Lower('last_name'), fn_l=Lower('first_name'))
+                    .values('ln_l', 'fn_l')
+                    .annotate(name_count=Count('id'))
+                    .filter(name_count__gt=1)
+                )
+                request._duplicate_student_base_names = {
+                    ((row['ln_l'] or '').strip(), (row['fn_l'] or '').strip())
+                    for row in dup_rows
+                    if row['ln_l'] and row['fn_l']
+                }
             except Exception:
                 pass
 
@@ -451,24 +489,63 @@ class UserListCreateView(generics.ListCreateAPIView):
 class CheckExistingLrnsView(APIView):
     """
     POST /api/users/check-lrns/
-    Checks a batch of LRNs against existing database users.
-    Returns: {"existing_lrns": ["123456789012", ...]}
+    Checks a batch of LRNs (and optionally student names) against existing database users.
+    Returns:
+      {
+        "existing_lrns": ["123456789012", ...],
+        "duplicate_names": [
+          {"id": "...", "first_name": "...", "middle_name": "...", "last_name": "...", "existing_lrn": "...", "existing_full_name": "..."}
+        ]
+      }
     """
     permission_classes = [IsAdmin]
 
     def post(self, request, *args, **kwargs):
+        from .serializers import find_duplicate_student_by_name
+
         lrns = request.data.get('lrns', [])
+        students_payload = request.data.get('students', [])
         if not isinstance(lrns, list):
             return Response({'error': 'lrns must be a list of strings.'}, status=status.HTTP_400_BAD_REQUEST)
+        if students_payload is not None and not isinstance(students_payload, list):
+            return Response({'error': 'students must be a list of objects.'}, status=status.HTTP_400_BAD_REQUEST)
 
         clean_lrns = [str(l).strip() for l in lrns if str(l).strip()]
-        if not clean_lrns:
-            return Response({'existing_lrns': []}, status=status.HTTP_200_OK)
-
-        existing = list(
-            User.objects.filter(lrn__in=clean_lrns, role='student').values_list('lrn', flat=True)
+        existing = (
+            list(User.objects.filter(lrn__in=clean_lrns, role='student').values_list('lrn', flat=True))
+            if clean_lrns
+            else []
         )
-        return Response({'existing_lrns': existing}, status=status.HTTP_200_OK)
+
+        duplicate_names = []
+        if students_payload:
+            for item in students_payload:
+                if not isinstance(item, dict):
+                    continue
+                fn = str(item.get('first_name') or '').strip()
+                ln = str(item.get('last_name') or '').strip()
+                mn = str(item.get('middle_name') or '').strip()
+                if not fn or not ln:
+                    continue
+                matched = find_duplicate_student_by_name(fn, ln, mn)
+                if matched:
+                    duplicate_names.append({
+                        'id': item.get('id'),
+                        'first_name': fn.upper(),
+                        'middle_name': mn.upper(),
+                        'last_name': ln.upper(),
+                        'existing_lrn': matched.lrn or '',
+                        'existing_full_name': matched.get_full_name(full_middle=True),
+                        'existing_middle_name': matched.middle_name or '',
+                    })
+
+        return Response(
+            {
+                'existing_lrns': existing,
+                'duplicate_names': duplicate_names,
+            },
+            status=status.HTTP_200_OK,
+        )
 
 
 ROOT_SUPERADMIN_EMAIL = 'lro2023-4992-68567@bicol-u.edu.ph'
@@ -504,10 +581,10 @@ class UserDetailView(generics.RetrieveUpdateAPIView):
         if not user or not user.is_authenticated:
             return User.objects.none()
         if user.is_superuser:
-            return User.objects.exclude(role='student', is_active=False).select_related('assigned_tutor')
+            return User.objects.filter(is_archived=False).select_related('assigned_tutor')
         if getattr(user, 'role', None) == 'tutor':
-            return User.objects.filter(role='student', is_active=True, assigned_tutor=user, is_superuser=False).select_related('assigned_tutor')
-        return User.objects.filter(is_superuser=False).exclude(role='admin').exclude(role='student', is_active=False).select_related('assigned_tutor')
+            return User.objects.filter(role='student', is_active=True, is_archived=False, assigned_tutor=user, is_superuser=False).select_related('assigned_tutor')
+        return User.objects.filter(is_superuser=False, is_archived=False).exclude(role='admin').select_related('assigned_tutor')
 
     def get_serializer_class(self):
         if self.request.method in ('PATCH', 'PUT'):
@@ -541,23 +618,10 @@ class UserDetailView(generics.RetrieveUpdateAPIView):
                 from rest_framework.exceptions import ValidationError
                 raise ValidationError({'role': 'The Primary Root SuperAdmin role cannot be changed.'})
 
-        prev_is_active = target_user.is_active
         prev_level = (getattr(target_user, 'aral_level', '') or '').lower()
         prev_tutor = target_user.assigned_tutor
         updated_user = serializer.save()
         new_level = (getattr(updated_user, 'aral_level', '') or '').lower()
-
-        # Send activation/deactivation email if is_active changed on non-student staff (non-blocking after DB commit)
-        if (
-            'is_active' in serializer.validated_data
-            and updated_user.is_active != prev_is_active
-            and _is_non_student_staff_with_email(updated_user)
-        ):
-            from services.email_service import send_account_activated_email, send_account_deactivated_email
-            if updated_user.is_active:
-                _dispatch_staff_lifecycle_email(send_account_activated_email, updated_user)
-            else:
-                _dispatch_staff_lifecycle_email(send_account_deactivated_email, updated_user)
 
         # If ARAL level is changed from graduated back to basic/plus/summer (reverting a mistake)
         if updated_user.role == 'student' and prev_level == 'graduated' and new_level in ('basic', 'plus', 'summer'):
@@ -716,8 +780,79 @@ class StudentRiskRemarkUpdateView(APIView):
         })
 
 
+ALLOWED_ARCHIVE_REASONS_BY_ROLE = {
+    'student': [
+        'Transferred to Another School',
+        'Dropped / Withdrawn',
+        'Graduated / Completed ARAL Program',
+        'Deceased',
+        'Duplicate / Erroneous Record',
+    ],
+    'tutor': [
+        'Reassigned Out of ARAL Program',
+        'Transferred to Another School',
+        'Resigned / Separated from Service',
+        'Retired',
+        'Deceased',
+        'Duplicate / Erroneous Record',
+    ],
+    'principal': [
+        'End of Term / Replaced as Principal',
+        'Transferred / Reassigned to Another School',
+        'Retired',
+        'Resigned / Separated from Service',
+        'Deceased',
+        'Duplicate / Erroneous Record',
+    ],
+    'admin': [
+        'Reassigned / Change of Role',
+        'Transferred to Another School',
+        'Resigned / Separated from Service',
+        'Retired',
+        'Deceased',
+        'Duplicate / Erroneous Record',
+    ],
+    'superadmin': [
+        'Reassigned / Change of Role',
+        'Transferred to Another School',
+        'Resigned / Separated from Service',
+        'Retired',
+        'Deceased',
+        'Duplicate / Erroneous Record',
+    ],
+}
+
+
+def _get_target_role_key(user_obj) -> str:
+    if getattr(user_obj, 'is_superuser', False):
+        return 'superadmin'
+    return str(getattr(user_obj, 'role', '') or 'student').strip().lower()
+
+
+def _format_audit_target_meta(user_obj):
+    target_full_name = user_obj.get_full_name().strip()
+    if not target_full_name:
+        if user_obj.role == 'student' and user_obj.lrn:
+            target_full_name = f"STUDENT {user_obj.lrn}"
+        elif user_obj.role == 'student':
+            target_full_name = "STUDENT"
+        else:
+            raw_u = (user_obj.username or user_obj.email or '').split('@')[0]
+            target_full_name = raw_u.replace('.', ' ').replace('_', ' ').strip().upper()
+
+    target_display_username = user_obj.lrn if (user_obj.role == 'student' and user_obj.lrn) else user_obj.username
+    if user_obj.role == 'student' and (
+        not target_display_username or str(target_display_username).startswith('student-') or '@' in str(target_display_username)
+    ):
+        target_display_username = user_obj.lrn or 'Student'
+
+    target_role = 'superadmin' if user_obj.is_superuser else (user_obj.role or '')
+    target_lrn = getattr(user_obj, 'lrn', '') or None
+    return target_full_name, target_display_username, target_role, target_lrn
+
+
 class UserActivateView(APIView):
-    """PATCH /api/users/{id}/activate/ — Set user is_active=True."""
+    """PATCH /api/users/{id}/activate/ — Set non-archived user is_active=True."""
 
     permission_classes = [IsAdmin]
 
@@ -730,33 +865,18 @@ class UserActivateView(APIView):
                 from rest_framework.exceptions import PermissionDenied
                 raise PermissionDenied('Only SuperAdmin can activate School Admin accounts.')
 
-        was_active = bool(user.is_active)
+        if getattr(user, 'is_archived', False):
+            return Response(
+                {'detail': 'This account is archived. Please restore it from the Archived Users view.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         user.is_active = True
         user.save(update_fields=['is_active'])
 
-        if not was_active and _is_non_student_staff_with_email(user):
-            from services.email_service import send_account_activated_email
-            _dispatch_staff_lifecycle_email(send_account_activated_email, user)
-
         actor_role = getattr(request.user, 'role', '')
         action = 'USER_ACTIVATED_BY_SUPERADMIN' if (actor_role == 'superadmin' or request.user.is_superuser) else 'USER_ACTIVATED_BY_ADMIN'
-
-        target_full_name = user.get_full_name().strip()
-        if not target_full_name:
-            if user.role == 'student' and user.lrn:
-                target_full_name = f"STUDENT {user.lrn}"
-            elif user.role == 'student':
-                target_full_name = "STUDENT"
-            else:
-                raw_u = (user.username or user.email or '').split('@')[0]
-                target_full_name = raw_u.replace('.', ' ').replace('_', ' ').strip().upper()
-
-        target_display_username = user.lrn if (user.role == 'student' and user.lrn) else user.username
-        if user.role == 'student' and (not target_display_username or str(target_display_username).startswith('student-') or '@' in str(target_display_username)):
-            target_display_username = user.lrn or 'Student'
-
-        target_role = 'superadmin' if user.is_superuser else (user.role or '')
-        target_lrn = getattr(user, 'lrn', '') or None
+        target_full_name, target_display_username, target_role, target_lrn = _format_audit_target_meta(user)
 
         log_audit_event(
             action,
@@ -770,11 +890,11 @@ class UserActivateView(APIView):
                 'target_lrn': target_lrn,
             }
         )
-        return Response({'detail': 'User activated successfully.'})
+        return Response({'detail': 'Student reactivated successfully.' if user.role == 'student' else 'User activated successfully.'})
 
 
 class UserDeactivateView(APIView):
-    """PATCH /api/users/{id}/deactivate/ — Set user is_active=False."""
+    """PATCH /api/users/{id}/deactivate/ — Set user is_active=False (Dropped for students, Inactive for staff)."""
 
     permission_classes = [IsAdmin]
 
@@ -798,13 +918,8 @@ class UserDeactivateView(APIView):
         if is_root_superadmin(user):
             raise PermissionDenied(f'The Primary Root SuperAdmin account ({ROOT_SUPERADMIN_EMAIL}) is protected and cannot be deactivated.')
 
-        was_active = bool(user.is_active)
         user.is_active = False
         user.save(update_fields=['is_active'])
-
-        if was_active and _is_non_student_staff_with_email(user):
-            from services.email_service import send_account_deactivated_email
-            _dispatch_staff_lifecycle_email(send_account_deactivated_email, user)
 
         # Blacklist any outstanding JWT tokens so the user is forcibly logged out immediately
         try:
@@ -816,23 +931,7 @@ class UserDeactivateView(APIView):
 
         actor_role = getattr(request.user, 'role', '')
         action = 'USER_DEACTIVATED_BY_SUPERADMIN' if (actor_role == 'superadmin' or request.user.is_superuser) else 'USER_DEACTIVATED_BY_ADMIN'
-
-        target_full_name = user.get_full_name().strip()
-        if not target_full_name:
-            if user.role == 'student' and user.lrn:
-                target_full_name = f"STUDENT {user.lrn}"
-            elif user.role == 'student':
-                target_full_name = "STUDENT"
-            else:
-                raw_u = (user.username or user.email or '').split('@')[0]
-                target_full_name = raw_u.replace('.', ' ').replace('_', ' ').strip().upper()
-
-        target_display_username = user.lrn if (user.role == 'student' and user.lrn) else user.username
-        if user.role == 'student' and (not target_display_username or str(target_display_username).startswith('student-') or '@' in str(target_display_username)):
-            target_display_username = user.lrn or 'Student'
-
-        target_role = 'superadmin' if user.is_superuser else (user.role or '')
-        target_lrn = getattr(user, 'lrn', '') or None
+        target_full_name, target_display_username, target_role, target_lrn = _format_audit_target_meta(user)
 
         log_audit_event(
             action,
@@ -844,9 +943,124 @@ class UserDeactivateView(APIView):
                 'target_name': target_full_name,
                 'target_role': target_role,
                 'target_lrn': target_lrn,
+                'target_status': 'Dropped' if user.role == 'student' else 'Inactive',
             }
         )
-        return Response({'detail': 'User deactivated successfully.'})
+        return Response({'detail': 'Student marked as Dropped.' if user.role == 'student' else 'User deactivated successfully.'})
+
+
+class UserArchiveView(APIView):
+    """PATCH /api/users/{id}/archive/ — Move user to Archived Users view with a required predefined reason."""
+
+    permission_classes = [IsAdmin]
+
+    def patch(self, request, id):
+        from rest_framework.exceptions import PermissionDenied
+
+        if request.user.is_superuser:
+            user = get_object_or_404(User, id=id)
+        else:
+            user = get_object_or_404(User, id=id, is_superuser=False)
+            if getattr(user, 'role', None) == 'admin':
+                raise PermissionDenied('Only SuperAdmin can archive School Admin accounts.')
+
+        if str(user.id) == str(request.user.id) or (
+            user.email and request.user.email and user.email.strip().lower() == request.user.email.strip().lower()
+        ):
+            raise PermissionDenied('You cannot archive your own account.')
+
+        if is_root_superadmin(user):
+            raise PermissionDenied(f'The Primary Root SuperAdmin account ({ROOT_SUPERADMIN_EMAIL}) is protected and cannot be archived.')
+
+        role_key = _get_target_role_key(user)
+        allowed_reasons = ALLOWED_ARCHIVE_REASONS_BY_ROLE.get(role_key, ALLOWED_ARCHIVE_REASONS_BY_ROLE['student'])
+        reason = str(request.data.get('reason') or '').strip()
+        if not reason or reason not in allowed_reasons:
+            return Response(
+                {
+                    'detail': 'Please select a valid predefined archive reason.',
+                    'allowed_reasons': allowed_reasons,
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        user.is_archived = True
+        user.is_active = False
+        user.archive_reason = reason
+        user.archived_at = timezone.now()
+        user.save(update_fields=['is_archived', 'is_active', 'archive_reason', 'archived_at'])
+
+        # Force logout any active sessions
+        try:
+            from rest_framework_simplejwt.token_blacklist.models import OutstandingToken, BlacklistedToken
+            for ot in OutstandingToken.objects.filter(user=user):
+                BlacklistedToken.objects.get_or_create(token=ot)
+        except Exception:
+            pass
+
+        actor_role = getattr(request.user, 'role', '')
+        action = 'USER_ARCHIVED_BY_SUPERADMIN' if (actor_role == 'superadmin' or request.user.is_superuser) else 'USER_ARCHIVED_BY_ADMIN'
+        target_full_name, target_display_username, target_role, target_lrn = _format_audit_target_meta(user)
+
+        log_audit_event(
+            action,
+            user=request.user,
+            request=request,
+            details={
+                'target_user_id': str(user.id),
+                'target_username': target_display_username,
+                'target_name': target_full_name,
+                'target_role': target_role,
+                'target_lrn': target_lrn,
+                'archive_reason': reason,
+            }
+        )
+        return Response({'detail': 'Account archived successfully.', 'archive_reason': reason})
+
+
+class UserRestoreView(APIView):
+    """PATCH /api/users/{id}/restore/ — Restore an archived user back to active User Management."""
+
+    permission_classes = [IsAdmin]
+
+    def patch(self, request, id):
+        from rest_framework.exceptions import PermissionDenied
+
+        if request.user.is_superuser:
+            user = get_object_or_404(User, id=id)
+        else:
+            user = get_object_or_404(User, id=id, is_superuser=False)
+            if getattr(user, 'role', None) == 'admin':
+                raise PermissionDenied('Only SuperAdmin can restore School Admin accounts.')
+
+        if not getattr(user, 'is_archived', False) and user.is_active:
+            return Response({'detail': 'This account is already active.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        previous_reason = user.archive_reason or ''
+        user.is_archived = False
+        user.is_active = True
+        user.archive_reason = ''
+        user.archived_at = None
+        user.save(update_fields=['is_archived', 'is_active', 'archive_reason', 'archived_at'])
+
+        actor_role = getattr(request.user, 'role', '')
+        action = 'USER_RESTORED_BY_SUPERADMIN' if (actor_role == 'superadmin' or request.user.is_superuser) else 'USER_RESTORED_BY_ADMIN'
+        target_full_name, target_display_username, target_role, target_lrn = _format_audit_target_meta(user)
+
+        log_audit_event(
+            action,
+            user=request.user,
+            request=request,
+            details={
+                'target_user_id': str(user.id),
+                'target_username': target_display_username,
+                'target_name': target_full_name,
+                'target_role': target_role,
+                'target_lrn': target_lrn,
+                'previous_archive_reason': previous_reason,
+            }
+        )
+        return Response({'detail': 'Account restored successfully.'})
 
 
 class BulkAssignTutorView(APIView):
@@ -997,7 +1211,7 @@ class TutorListView(generics.ListAPIView):
     pagination_class = None
 
     def get_queryset(self):
-        return User.objects.filter(role='tutor', is_active=True, is_superuser=False)
+        return User.objects.filter(role='tutor', is_active=True, is_archived=False, is_superuser=False)
 
 
 class ExistingSectionsView(APIView):
@@ -1071,7 +1285,11 @@ class AuditLogListView(APIView):
         date_from = request.query_params.get('date_from', '').strip()
         date_to = request.query_params.get('date_to', '').strip()
         page = max(1, int(request.query_params.get('page', 1)))
-        page_size = 30
+        try:
+            page_size = int(request.query_params.get('page_size', 30))
+        except (TypeError, ValueError):
+            page_size = 30
+        page_size = max(1, min(page_size, 100))
 
         qs = (
             AuditLog.objects.select_related('user')

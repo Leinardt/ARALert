@@ -454,6 +454,24 @@ export const DashboardLayout: React.FC = () => {
   const [showLogoutConfirm, setShowLogoutConfirm] = useState<boolean>(false);
   const [showReportProblemModal, setShowReportProblemModal] = useState<boolean>(false);
 
+  const isUserMgmtRoute =
+    location.pathname.startsWith('/admin/students') ||
+    location.pathname.startsWith('/admin/tutors') ||
+    location.pathname.startsWith('/admin/principals') ||
+    location.pathname.startsWith('/admin/users') ||
+    location.pathname.startsWith('/superadmin/users') ||
+    location.pathname.startsWith('/superadmin/students') ||
+    location.pathname.startsWith('/superadmin/tutors') ||
+    location.pathname.startsWith('/superadmin/principals') ||
+    location.pathname.startsWith('/superadmin/admins') ||
+    location.pathname.startsWith('/superadmin/superadmins');
+
+  const [isUserMgmtOpen, setIsUserMgmtOpen] = useState<boolean>(isUserMgmtRoute);
+
+  useEffect(() => {
+    setIsUserMgmtOpen(isUserMgmtRoute);
+  }, [location.pathname, isUserMgmtRoute]);
+
   const handleLogout = async () => {
     await logout();
     navigate('/login');
@@ -517,6 +535,7 @@ export const DashboardLayout: React.FC = () => {
     const p = location.pathname;
     if (p.includes('/tickets')) return 'Tickets';
     if (p.includes('/audit-logs')) return 'Audit Log';
+    if (p.includes('/users/archived')) return 'Archived Users';
     if (p.includes('/archive')) return 'Archive';
     if (p.includes('/evaluations')) return 'Assessment';
     if (
@@ -2035,13 +2054,17 @@ export const DashboardLayout: React.FC = () => {
   };
 
   const renderNavItems = (collapsed: boolean = false, onItemClick?: () => void) => {
+    const handleOtherNavClick = () => {
+      setIsUserMgmtOpen(false);
+      onItemClick?.();
+    };
     return (
       <>
         {/* SuperAdmin nav */}
         {user?.is_superuser && (
           <>
             <NavSectionHeader label="Operations" collapsed={collapsed} isFirst />
-            <Link to="/superadmin" onClick={onItemClick} className={navLinkClass(isActive('/superadmin'), collapsed)} title="Dashboard">
+            <Link to="/superadmin" onClick={handleOtherNavClick} className={navLinkClass(isActive('/superadmin'), collapsed)} title="Dashboard">
               <AssetSidebarIcon
                 darkSrc={dashboardDarkDefault}
                 darkActiveSrc={dashboardDarkActive}
@@ -2054,42 +2077,127 @@ export const DashboardLayout: React.FC = () => {
               />
               {!collapsed && <span className="truncate">Dashboard</span>}
             </Link>
-            <Link
-              to="/superadmin/users"
-              onClick={onItemClick}
-              className={navLinkClass(
-                isActivePrefix('/superadmin/users') ||
-                isActivePrefix('/superadmin/students') ||
-                isActivePrefix('/superadmin/tutors') ||
-                isActivePrefix('/superadmin/principals') ||
-                isActivePrefix('/superadmin/admins') ||
-                isActivePrefix('/superadmin/superadmins'),
-                collapsed
-              )}
-              title="User Management"
-            >
-              <AssetSidebarIcon
-                darkSrc={studentsDarkDefault}
-                darkActiveSrc={studentsDarkActive}
-                lightSrc={studentsLightDefault}
-                lightActiveSrc={studentsLightActive}
-                active={
+            {collapsed ? (
+              <Link
+                to="/superadmin/students"
+                onClick={onItemClick}
+                className={navLinkClass(
                   isActivePrefix('/superadmin/users') ||
                   isActivePrefix('/superadmin/students') ||
                   isActivePrefix('/superadmin/tutors') ||
                   isActivePrefix('/superadmin/principals') ||
                   isActivePrefix('/superadmin/admins') ||
-                  isActivePrefix('/superadmin/superadmins')
-                }
-                alt="User Management"
-                size={18}
-                theme={theme}
-              />
-              {!collapsed && <span className="truncate">User Management</span>}
-            </Link>
+                  isActivePrefix('/superadmin/superadmins'),
+                  collapsed
+                )}
+                title="User Management"
+              >
+                <AssetSidebarIcon
+                  darkSrc={studentsDarkDefault}
+                  darkActiveSrc={studentsDarkActive}
+                  lightSrc={studentsLightDefault}
+                  lightActiveSrc={studentsLightActive}
+                  active={
+                    isActivePrefix('/superadmin/users') ||
+                    isActivePrefix('/superadmin/students') ||
+                    isActivePrefix('/superadmin/tutors') ||
+                    isActivePrefix('/superadmin/principals') ||
+                    isActivePrefix('/superadmin/admins') ||
+                    isActivePrefix('/superadmin/superadmins')
+                  }
+                  alt="User Management"
+                  size={18}
+                  theme={theme}
+                />
+              </Link>
+            ) : (
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setIsUserMgmtOpen((prev) => !prev)}
+                  className={`${navLinkClass(
+                    isActivePrefix('/superadmin/users') ||
+                    isActivePrefix('/superadmin/students') ||
+                    isActivePrefix('/superadmin/tutors') ||
+                    isActivePrefix('/superadmin/principals') ||
+                    isActivePrefix('/superadmin/admins') ||
+                    isActivePrefix('/superadmin/superadmins'),
+                    false
+                  )} w-full cursor-pointer`}
+                  aria-expanded={isUserMgmtOpen}
+                  title="User Management"
+                >
+                  <AssetSidebarIcon
+                    darkSrc={studentsDarkDefault}
+                    darkActiveSrc={studentsDarkActive}
+                    lightSrc={studentsLightDefault}
+                    lightActiveSrc={studentsLightActive}
+                    active={
+                      isActivePrefix('/superadmin/users') ||
+                      isActivePrefix('/superadmin/students') ||
+                      isActivePrefix('/superadmin/tutors') ||
+                      isActivePrefix('/superadmin/principals') ||
+                      isActivePrefix('/superadmin/admins') ||
+                      isActivePrefix('/superadmin/superadmins')
+                    }
+                    alt="User Management"
+                    size={18}
+                    theme={theme}
+                  />
+                  <span className="truncate">User Management</span>
+                </button>
+                <div
+                  aria-hidden={!isUserMgmtOpen}
+                  className={`grid transition-[grid-template-rows,margin,opacity] duration-300 ease-out ${
+                    isUserMgmtOpen
+                      ? 'grid-rows-[1fr] mt-1 opacity-100'
+                      : 'grid-rows-[0fr] mt-0 opacity-0 pointer-events-none'
+                  }`}
+                  style={{
+                    transitionDelay: isUserMgmtOpen ? '0ms' : '140ms',
+                  }}
+                >
+                  <div className="overflow-hidden">
+                    <div className="ml-4 pl-3 py-0.5 space-y-1 border-l border-gray-200 dark:border-[#222222]">
+                      {[
+                        {
+                          label: 'Students',
+                          to: '/superadmin/students',
+                          active: isActivePrefix('/superadmin/students') || isActive('/superadmin/users'),
+                        },
+                        { label: 'Tutors', to: '/superadmin/tutors', active: isActivePrefix('/superadmin/tutors') },
+                        { label: 'Principals', to: '/superadmin/principals', active: isActivePrefix('/superadmin/principals') },
+                        { label: 'Admins', to: '/superadmin/admins', active: isActivePrefix('/superadmin/admins') },
+                        { label: 'Super Admins', to: '/superadmin/superadmins', active: isActivePrefix('/superadmin/superadmins') },
+                        { label: 'Archived Users', to: '/superadmin/users/archived', active: isActivePrefix('/superadmin/users/archived') },
+                      ].map((sub, idx, arr) => (
+                        <Link
+                          key={sub.to}
+                          to={sub.to}
+                          onClick={onItemClick}
+                          tabIndex={isUserMgmtOpen ? 0 : -1}
+                          style={{
+                            transitionDelay: isUserMgmtOpen
+                              ? `${idx * 45}ms`
+                              : `${(arr.length - 1 - idx) * 35}ms`,
+                          }}
+                          className={`sidebar-item ${sub.active ? 'active' : ''} !py-1.5 !px-3 !text-xs truncate transform ${
+                            isUserMgmtOpen
+                              ? 'opacity-100 translate-y-0 scale-100'
+                              : 'opacity-0 -translate-y-1.5 scale-[0.97]'
+                          }`}
+                        >
+                          {sub.label}
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
             <Link
               to="/superadmin/evaluations"
-              onClick={onItemClick}
+              onClick={handleOtherNavClick}
               className={navLinkClass(isActivePrefix('/superadmin/evaluations') || isActivePrefix('/admin/evaluations'), collapsed)}
               title="Assessment"
             >
@@ -2100,7 +2208,7 @@ export const DashboardLayout: React.FC = () => {
             <NavSectionHeader label="Records & Audit" collapsed={collapsed} />
             <Link
               to="/superadmin/archive"
-              onClick={onItemClick}
+              onClick={handleOtherNavClick}
               className={navLinkClass(isActivePrefix('/superadmin/archive'), collapsed)}
               title="Archive"
             >
@@ -2109,7 +2217,7 @@ export const DashboardLayout: React.FC = () => {
             </Link>
             <Link
               to="/superadmin/audit-logs"
-              onClick={onItemClick}
+              onClick={handleOtherNavClick}
               className={navLinkClass(isActivePrefix('/superadmin/audit-logs'), collapsed)}
               title="Audit Log"
             >
@@ -2120,7 +2228,7 @@ export const DashboardLayout: React.FC = () => {
             <NavSectionHeader label="Support" collapsed={collapsed} />
             <Link
               to="/superadmin/tickets"
-              onClick={onItemClick}
+              onClick={handleOtherNavClick}
               className={navLinkClass(isActivePrefix('/superadmin/tickets'), collapsed)}
               title="Tickets"
             >
@@ -2140,7 +2248,7 @@ export const DashboardLayout: React.FC = () => {
             <NavSectionHeader label="System" collapsed={collapsed} />
             <Link
               to="/superadmin/settings"
-              onClick={onItemClick}
+              onClick={handleOtherNavClick}
               className={navLinkClass(isActivePrefix('/superadmin/settings'), collapsed)}
               title="Settings"
             >
@@ -2154,7 +2262,7 @@ export const DashboardLayout: React.FC = () => {
         {user?.role === 'admin' && (
           <>
             <NavSectionHeader label="Operations" collapsed={collapsed} isFirst />
-            <Link to="/admin" onClick={onItemClick} className={navLinkClass(isActive('/admin'), collapsed)} title="Dashboard">
+            <Link to="/admin" onClick={handleOtherNavClick} className={navLinkClass(isActive('/admin'), collapsed)} title="Dashboard">
               <AssetSidebarIcon
                 darkSrc={dashboardDarkDefault}
                 darkActiveSrc={dashboardDarkActive}
@@ -2167,27 +2275,117 @@ export const DashboardLayout: React.FC = () => {
               />
               {!collapsed && <span className="truncate">Dashboard</span>}
             </Link>
-            <Link
-              to="/admin/students"
-              onClick={onItemClick}
-              className={navLinkClass(isActivePrefix('/admin/students') || isActivePrefix('/admin/tutors') || isActivePrefix('/admin/principals') || isActivePrefix('/admin/users'), collapsed)}
-              title="User Management"
-            >
-              <AssetSidebarIcon
-                darkSrc={studentsDarkDefault}
-                darkActiveSrc={studentsDarkActive}
-                lightSrc={studentsLightDefault}
-                lightActiveSrc={studentsLightActive}
-                active={isActivePrefix('/admin/students') || isActivePrefix('/admin/tutors') || isActivePrefix('/admin/principals') || isActivePrefix('/admin/users')}
-                alt="User Management"
-                size={18}
-                theme={theme}
-              />
-              {!collapsed && <span className="truncate">User Management</span>}
-            </Link>
+            {collapsed ? (
+              <Link
+                to="/admin/students"
+                onClick={onItemClick}
+                className={navLinkClass(
+                  isActivePrefix('/admin/students') ||
+                  isActivePrefix('/admin/tutors') ||
+                  isActivePrefix('/admin/principals') ||
+                  isActivePrefix('/admin/users'),
+                  collapsed
+                )}
+                title="User Management"
+              >
+                <AssetSidebarIcon
+                  darkSrc={studentsDarkDefault}
+                  darkActiveSrc={studentsDarkActive}
+                  lightSrc={studentsLightDefault}
+                  lightActiveSrc={studentsLightActive}
+                  active={
+                    isActivePrefix('/admin/students') ||
+                    isActivePrefix('/admin/tutors') ||
+                    isActivePrefix('/admin/principals') ||
+                    isActivePrefix('/admin/users')
+                  }
+                  alt="User Management"
+                  size={18}
+                  theme={theme}
+                />
+              </Link>
+            ) : (
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setIsUserMgmtOpen((prev) => !prev)}
+                  className={`${navLinkClass(
+                    isActivePrefix('/admin/students') ||
+                    isActivePrefix('/admin/tutors') ||
+                    isActivePrefix('/admin/principals') ||
+                    isActivePrefix('/admin/users'),
+                    false
+                  )} w-full cursor-pointer`}
+                  aria-expanded={isUserMgmtOpen}
+                  title="User Management"
+                >
+                  <AssetSidebarIcon
+                    darkSrc={studentsDarkDefault}
+                    darkActiveSrc={studentsDarkActive}
+                    lightSrc={studentsLightDefault}
+                    lightActiveSrc={studentsLightActive}
+                    active={
+                      isActivePrefix('/admin/students') ||
+                      isActivePrefix('/admin/tutors') ||
+                      isActivePrefix('/admin/principals') ||
+                      isActivePrefix('/admin/users')
+                    }
+                    alt="User Management"
+                    size={18}
+                    theme={theme}
+                  />
+                  <span className="truncate">User Management</span>
+                </button>
+                <div
+                  aria-hidden={!isUserMgmtOpen}
+                  className={`grid transition-[grid-template-rows,margin,opacity] duration-300 ease-out ${
+                    isUserMgmtOpen
+                      ? 'grid-rows-[1fr] mt-1 opacity-100'
+                      : 'grid-rows-[0fr] mt-0 opacity-0 pointer-events-none'
+                  }`}
+                  style={{
+                    transitionDelay: isUserMgmtOpen ? '0ms' : '90ms',
+                  }}
+                >
+                  <div className="overflow-hidden">
+                    <div className="ml-4 pl-3 py-0.5 space-y-1 border-l border-gray-200 dark:border-[#222222]">
+                      {[
+                        {
+                          label: 'Students',
+                          to: '/admin/students',
+                          active: isActivePrefix('/admin/students') || isActive('/admin/users'),
+                        },
+                        { label: 'Tutors', to: '/admin/tutors', active: isActivePrefix('/admin/tutors') },
+                        { label: 'Principals', to: '/admin/principals', active: isActivePrefix('/admin/principals') },
+                        { label: 'Archived Users', to: '/admin/users/archived', active: isActivePrefix('/admin/users/archived') },
+                      ].map((sub, idx, arr) => (
+                        <Link
+                          key={sub.to}
+                          to={sub.to}
+                          onClick={onItemClick}
+                          tabIndex={isUserMgmtOpen ? 0 : -1}
+                          style={{
+                            transitionDelay: isUserMgmtOpen
+                              ? `${idx * 45}ms`
+                              : `${(arr.length - 1 - idx) * 35}ms`,
+                          }}
+                          className={`sidebar-item ${sub.active ? 'active' : ''} !py-1.5 !px-3 !text-xs truncate transform ${
+                            isUserMgmtOpen
+                              ? 'opacity-100 translate-y-0 scale-100'
+                              : 'opacity-0 -translate-y-1.5 scale-[0.97]'
+                          }`}
+                        >
+                          {sub.label}
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
             <Link
               to="/admin/evaluations"
-              onClick={onItemClick}
+              onClick={handleOtherNavClick}
               className={navLinkClass(isActivePrefix('/admin/evaluations') || isActivePrefix('/superadmin/evaluations'), collapsed)}
               title="Assessment"
             >
@@ -2198,7 +2396,7 @@ export const DashboardLayout: React.FC = () => {
             <NavSectionHeader label="Records & Audit" collapsed={collapsed} />
             <Link
               to="/admin/archive"
-              onClick={onItemClick}
+              onClick={handleOtherNavClick}
               className={navLinkClass(isActivePrefix('/admin/archive'), collapsed)}
               title="Archive"
             >
@@ -2207,7 +2405,7 @@ export const DashboardLayout: React.FC = () => {
             </Link>
             <Link
               to="/admin/audit-logs"
-              onClick={onItemClick}
+              onClick={handleOtherNavClick}
               className={navLinkClass(isActivePrefix('/admin/audit-logs'), collapsed)}
               title="Audit Log"
             >
@@ -2218,7 +2416,7 @@ export const DashboardLayout: React.FC = () => {
             <NavSectionHeader label="System" collapsed={collapsed} />
             <Link
               to="/admin/settings"
-              onClick={onItemClick}
+              onClick={handleOtherNavClick}
               className={navLinkClass(isActivePrefix('/admin/settings'), collapsed)}
               title="Settings"
             >

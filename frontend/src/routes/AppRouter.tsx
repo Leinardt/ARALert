@@ -88,6 +88,7 @@ export const AppRouter: React.FC = () => {
         >
           <Route path="/superadmin" element={<AdminHome />} />
           <Route path="/superadmin/users" element={<UserList />} />
+          <Route path="/superadmin/users/archived" element={<UserList />} />
           <Route path="/superadmin/users/create" element={<CreateUser />} />
           <Route path="/superadmin/users/edit/:id" element={<EditUser />} />
           <Route path="/superadmin/students" element={<UserList />} />
@@ -123,6 +124,7 @@ export const AppRouter: React.FC = () => {
         >
           <Route path="/admin" element={<AdminHome />} />
           <Route path="/admin/users" element={<UserList />} />
+          <Route path="/admin/users/archived" element={<UserList />} />
           <Route path="/admin/students" element={<UserList />} />
           <Route path="/admin/students/create" element={<CreateUser />} />
           <Route path="/admin/students/edit/:id" element={<EditUser />} />

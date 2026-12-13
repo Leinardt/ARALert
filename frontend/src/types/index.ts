@@ -44,6 +44,9 @@ export interface User {
   has_summer?: boolean;
   baseline_program?: string | null;
   custom_risk_remark?: string | null;
+  is_archived?: boolean;
+  archive_reason?: string | null;
+  archived_at?: string | null;
 }
 
 export interface AralProgressionResult {

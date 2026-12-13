@@ -28,6 +28,71 @@ def sanitize_input_text(value: str) -> str:
     return re.sub(r'\s+', ' ', cleaned).strip()
 
 
+def normalize_middle_name_value(value: str) -> str:
+    """Normalize middle name input; canonicalize N/A variants to 'N/A'."""
+    v = sanitize_input_text(value).upper()
+    if not v:
+        return ''
+    if v in ('N/A', 'NA', 'N.A.', 'NONE'):
+        return 'N/A'
+    return v
+
+
+def is_na_middle_name(value: str) -> bool:
+    return normalize_middle_name_value(value) == 'N/A'
+
+
+def is_valid_full_middle_name(value: str) -> bool:
+    """Return True if value is explicit 'N/A' or a full middle name (at least 2 letters, not a single initial)."""
+    v = normalize_middle_name_value(value)
+    if not v:
+        return False
+    if v == 'N/A':
+        return True
+    letters_only = re.sub(r'[^A-ZÑ]', '', v)
+    return len(letters_only) >= 2
+
+
+def normalize_middle_compare_key(value: str) -> str:
+    """Normalized key for comparing student middle names (treats blank and N/A identically)."""
+    v = normalize_middle_name_value(value)
+    if not v or v == 'N/A':
+        return ''
+    return re.sub(r'[^A-ZÑ\s]', '', v).strip()
+
+
+def find_duplicate_student_by_name(first_name: str, last_name: str, middle_name: str = '', exclude_pk=None):
+    """
+    Return an existing active student whose First + Last name collides with the candidate:
+    - Exact match on normalized middle name (including both empty / N/A) -> duplicate conflict.
+    - Legacy single-letter initial matching the candidate's initial (or vice versa) -> duplicate conflict.
+    - Distinct non-empty full middle names -> allowed (disambiguated learners).
+    """
+    fn = sanitize_input_text(first_name).upper()
+    ln = sanitize_input_text(last_name).upper()
+    if not fn or not ln:
+        return None
+
+    qs = User.objects.filter(
+        role='student',
+        is_active=True,
+        first_name__iexact=fn,
+        last_name__iexact=ln,
+    )
+    if exclude_pk is not None:
+        qs = qs.exclude(pk=exclude_pk)
+
+    cand_mid = normalize_middle_compare_key(middle_name)
+    for existing in qs:
+        ex_mid = normalize_middle_compare_key(existing.middle_name or '')
+        if cand_mid == ex_mid:
+            return existing
+        # If one side is a legacy single-letter initial (e.g. 'S') matching the other's starting letter
+        if cand_mid and ex_mid and (len(ex_mid) == 1 or len(cand_mid) == 1) and cand_mid[0] == ex_mid[0]:
+            return existing
+    return None
+
+
 class UserListSerializer(serializers.ModelSerializer):
     """Serializer for user list display (table view)."""
 
@@ -46,7 +111,7 @@ class UserListSerializer(serializers.ModelSerializer):
             'assigned_tutor', 'assigned_tutor_name', 'assessment_weight', 'weekly_tasks_weight',
             'attendance_weight', 'aral_level', 'subject', 'tutor_type', 'is_available_for_students',
             'grade_level', 'parent_guardian_name', 'contact_number', 'has_bosy', 'has_mosy', 'has_eosy', 'has_summer',
-            'baseline_program', 'custom_risk_remark'
+            'baseline_program', 'custom_risk_remark', 'is_archived', 'archive_reason', 'archived_at'
         ]
 
     def get_baseline_program(self, obj):
@@ -76,10 +141,23 @@ class UserListSerializer(serializers.ModelSerializer):
         return None
 
     def get_full_name(self, obj):
+        if getattr(obj, 'role', None) == 'student':
+            request = self.context.get('request')
+            dup_names = getattr(request, '_duplicate_student_base_names', None)
+            if dup_names:
+                key = ((obj.last_name or '').strip().lower(), (obj.first_name or '').strip().lower())
+                if key in dup_names:
+                    return obj.get_full_name(full_middle=True)
         return obj.get_full_name()
 
     def get_status(self, obj):
-        return 'Active' if obj.is_active else 'Inactive'
+        if getattr(obj, 'is_archived', False):
+            return 'Archived'
+        if obj.is_active:
+            return 'Active'
+        if getattr(obj, 'role', None) == 'student':
+            return 'Dropped'
+        return 'Inactive'
 
     def get_assigned_tutor_name(self, obj):
         if obj.role == 'student':
@@ -155,10 +233,14 @@ class UserCreateSerializer(serializers.ModelSerializer):
     def validate_middle_name(self, value):
         if not value:
             return ''
-        v = sanitize_input_text(value)
-        if v and (not NAME_PATTERN.match(v) or DANGEROUS_INJECTION_PATTERN.search(v)):
-            raise serializers.ValidationError('Middle name can only contain letters, spaces, hyphens, and periods.')
-        return v.upper()
+        v = normalize_middle_name_value(value)
+        if not v:
+            return ''
+        if v == 'N/A':
+            return 'N/A'
+        if not NAME_PATTERN.match(v) or DANGEROUS_INJECTION_PATTERN.search(v):
+            raise serializers.ValidationError('Middle name can only contain letters, spaces, hyphens, periods, or "N/A".')
+        return v
 
     def validate_last_name(self, value):
         v = sanitize_input_text(value)
@@ -271,6 +353,32 @@ class UserCreateSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({'lrn': 'LRN must be exactly 12 digits (numbers only).'})
             if User.objects.filter(lrn=lrn, role='student').exists():
                 raise serializers.ValidationError({'lrn': 'A student with this LRN already exists.'})
+
+            middle_name = normalize_middle_name_value(data.get('middle_name') or '')
+            if not middle_name:
+                raise serializers.ValidationError({
+                    'middle_name': 'Full Middle Name is required for students (enter "N/A" if none).'
+                })
+            if not is_valid_full_middle_name(middle_name):
+                raise serializers.ValidationError({
+                    'middle_name': 'Please enter the full Middle Name (not just an initial), or type "N/A" if none.'
+                })
+            data['middle_name'] = middle_name
+
+            duplicate_student = find_duplicate_student_by_name(
+                data.get('first_name', ''),
+                data.get('last_name', ''),
+                middle_name,
+            )
+            if duplicate_student:
+                ex_display = duplicate_student.get_full_name(full_middle=True)
+                ex_lrn = duplicate_student.lrn or 'N/A'
+                raise serializers.ValidationError({
+                    'first_name': (
+                        f'A student named {ex_display} already exists (LRN: {ex_lrn}). '
+                        'If this is a different learner, enter a distinct full Middle Name.'
+                    )
+                })
         elif role == 'tutor':
             data['lrn'] = None
             data['assigned_tutor'] = None
@@ -355,10 +463,14 @@ class UserUpdateSerializer(serializers.ModelSerializer):
     def validate_middle_name(self, value):
         if not value:
             return ''
-        v = sanitize_input_text(value)
-        if v and (not NAME_PATTERN.match(v) or DANGEROUS_INJECTION_PATTERN.search(v)):
-            raise serializers.ValidationError('Middle name can only contain letters, spaces, hyphens, and periods.')
-        return v.upper()
+        v = normalize_middle_name_value(value)
+        if not v:
+            return ''
+        if v == 'N/A':
+            return 'N/A'
+        if not NAME_PATTERN.match(v) or DANGEROUS_INJECTION_PATTERN.search(v):
+            raise serializers.ValidationError('Middle name can only contain letters, spaces, hyphens, periods, or "N/A".')
+        return v
 
     def validate_last_name(self, value):
         v = sanitize_input_text(value)
@@ -460,6 +572,24 @@ class UserUpdateSerializer(serializers.ModelSerializer):
             if User.objects.filter(lrn=lrn).exclude(pk=self.instance.pk).exists():
                 raise serializers.ValidationError({'lrn': 'A student with this LRN already exists.'})
             data['lrn'] = lrn
+
+            # Check duplicate name only if name fields are being changed on an active student
+            if any(k in data for k in ('first_name', 'middle_name', 'last_name')):
+                cand_first = data.get('first_name', getattr(self.instance, 'first_name', ''))
+                cand_last = data.get('last_name', getattr(self.instance, 'last_name', ''))
+                cand_mid = data.get('middle_name', getattr(self.instance, 'middle_name', ''))
+                duplicate_student = find_duplicate_student_by_name(
+                    cand_first, cand_last, cand_mid, exclude_pk=self.instance.pk
+                )
+                if duplicate_student:
+                    ex_display = duplicate_student.get_full_name(full_middle=True)
+                    ex_lrn = duplicate_student.lrn or 'N/A'
+                    raise serializers.ValidationError({
+                        'first_name': (
+                            f'Another student named {ex_display} already exists (LRN: {ex_lrn}). '
+                            'Enter a distinct full Middle Name to disambiguate.'
+                        )
+                    })
         elif target_role == 'tutor':
             data['lrn'] = None
             data['assigned_tutor'] = None

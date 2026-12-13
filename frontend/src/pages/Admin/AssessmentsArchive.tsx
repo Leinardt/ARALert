@@ -273,91 +273,97 @@ const ArchiveClassSectionTable: React.FC<ArchiveClassSectionTableProps> = ({
       ) : (
         <>
           {/* Mobile View (< 768px): Pinned Sticky Student Name Column */}
-          <div className="md:hidden overflow-x-auto table-scroll-container mobile-scroll-table rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-[#0A0A0A]">
-            <table className="min-w-[640px] w-full text-left text-xs border-separate border-spacing-0">
-              <thead className="sticky top-0 z-20 bg-gray-50 dark:bg-[#111111] font-bold text-[10px] uppercase tracking-wider text-gray-400 dark:text-slate-400">
+          <div className="md:hidden overflow-x-auto table-scroll-container mobile-scroll-table rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-[#0A0A0A]">
+            <table className="min-w-[600px] w-full text-left text-[11px] border-separate border-spacing-0">
+              <thead className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] font-extrabold text-[10px] uppercase tracking-wider text-gray-600 dark:text-slate-300">
                 <tr>
-                  <th className="sticky left-0 top-0 z-30 bg-gray-50 dark:bg-[#111111] px-2.5 py-2 text-left whitespace-nowrap min-w-[130px] border-b border-r border-gray-200 dark:border-[#1A1A1A] shadow-[3px_0_5px_-1px_rgba(0,0,0,0.06)] dark:shadow-[3px_0_5px_-1px_rgba(0,0,0,0.5)]">
+                  <th className="sticky left-0 top-0 z-30 bg-gray-50 dark:bg-[#151515] px-2 py-1.5 text-left whitespace-nowrap min-w-[130px] border-b border-r border-gray-200 dark:border-[#222222] shadow-[3px_0_5px_-1px_rgba(0,0,0,0.06)] dark:shadow-[3px_0_5px_-1px_rgba(0,0,0,0.5)]">
                     <SortableSubHeader label="STUDENT NAME" field="name" align="left" />
                   </th>
-                  <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#111111] px-2.5 py-2 text-left whitespace-nowrap min-w-[90px] border-b border-r border-gray-100 dark:border-[#1A1A1A]">
+                  <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] px-2 py-1.5 text-left whitespace-nowrap min-w-[90px] border-b border-r border-gray-100 dark:border-[#1A1A1A]">
                     <SortableSubHeader label="LRN" field="lrn" align="left" />
                   </th>
-                  <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#111111] px-2 py-2 text-right whitespace-nowrap min-w-[75px] border-b border-r border-gray-100 dark:border-[#1A1A1A]">
-                    <SortableSubHeader label="ATTENDANCE" field="attendanceRate" align="right" />
+                  <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] px-2 py-1.5 text-right whitespace-nowrap min-w-[70px] border-b border-r border-gray-100 dark:border-[#1A1A1A]">
+                    <SortableSubHeader label="ATT." field="attendanceRate" align="right" />
                   </th>
-                  <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#111111] px-2 py-2 text-right whitespace-nowrap min-w-[70px] border-b border-r border-gray-100 dark:border-[#1A1A1A]">
-                    <SortableSubHeader label="AVG SCORE" field="avgScore" align="right" />
+                  <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] px-2 py-1.5 text-right whitespace-nowrap min-w-[70px] border-b border-r border-gray-100 dark:border-[#1A1A1A]">
+                    <SortableSubHeader label="SCORE" field="avgScore" align="right" />
                   </th>
-                  <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#111111] px-2 py-2 text-right whitespace-nowrap min-w-[80px] border-b border-r border-gray-100 dark:border-[#1A1A1A]">
-                    <SortableSubHeader label="COMPOSITE" field="compositeScore" align="right" />
+                  <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] px-2 py-1.5 text-right whitespace-nowrap min-w-[75px] border-b border-r border-gray-100 dark:border-[#1A1A1A]">
+                    <SortableSubHeader label="COMP." field="compositeScore" align="right" />
                   </th>
-                  <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#111111] px-2 py-2 text-right whitespace-nowrap min-w-[85px] border-b border-r border-gray-100 dark:border-[#1A1A1A]">
+                  <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] px-2 py-1.5 text-right whitespace-nowrap min-w-[80px] border-b border-r border-gray-100 dark:border-[#1A1A1A]">
                     <SortableSubHeader
                       label={activeTab === 'mosy' ? 'MOSY' : activeTab === 'eosy' ? 'EOSY' : 'SUMMER'}
                       field="assessmentScore"
                       align="right"
                     />
                   </th>
-                  <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#111111] px-2.5 py-2 text-center whitespace-nowrap min-w-[100px] border-b border-r border-gray-100 dark:border-[#1A1A1A]">
+                  <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] px-2 py-1.5 text-center whitespace-nowrap min-w-[90px] border-b border-r border-gray-100 dark:border-[#1A1A1A]">
                     <SortableSubHeader label="STATUS" field="status" align="center" />
                   </th>
-                  <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#111111] px-2.5 py-2 text-center whitespace-nowrap min-w-[60px] border-b border-gray-100 dark:border-[#1A1A1A]">
+                  <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] px-2 py-1.5 text-center whitespace-nowrap min-w-[55px] border-b border-gray-100 dark:border-[#1A1A1A]">
                     ACTION
                   </th>
                 </tr>
               </thead>
               <tbody className="bg-white dark:bg-[#0A0A0A]">
-                {sortedStudents.map((st, idx) => (
+                {sortedStudents.map((st, idx) => {
+                  const isEvenRow = idx % 2 === 1;
+                  return (
                   <tr
                     key={st.id}
-                    className="hover:bg-gray-50/70 dark:hover:bg-white/[0.02] transition-colors"
+                    className={`group transition-colors hover:bg-blue-50/40 dark:hover:bg-white/[0.04] ${
+                      isEvenRow ? 'bg-slate-50/80 dark:bg-[#141414]' : 'bg-white dark:bg-[#0A0A0A]'
+                    }`}
                   >
-                    <td className="sticky left-0 z-10 bg-white dark:bg-[#0A0A0A] px-2.5 py-2 font-semibold text-slate-900 dark:text-white whitespace-nowrap border-b border-r border-gray-200 dark:border-[#1A1A1A] shadow-[3px_0_5px_-1px_rgba(0,0,0,0.06)] dark:shadow-[3px_0_5px_-1px_rgba(0,0,0,0.5)]">
+                    <td className={`sticky left-0 z-10 px-2 py-1.5 font-semibold text-slate-900 dark:text-white whitespace-nowrap border-b border-r border-gray-200 dark:border-[#222222] shadow-[3px_0_5px_-1px_rgba(0,0,0,0.06)] dark:shadow-[3px_0_5px_-1px_rgba(0,0,0,0.5)] transition-colors ${
+                      isEvenRow ? 'bg-slate-50 dark:bg-[#141414]' : 'bg-white dark:bg-[#0A0A0A]'
+                    } group-hover:bg-blue-50/70 dark:group-hover:bg-[#1a1a1a]`}>
                       <div className="flex items-center gap-1.5 min-w-0">
                         <span className="text-[10px] text-slate-400 font-mono w-4 shrink-0 text-center">{idx + 1}</span>
-                        <span className="truncate max-w-[110px]">{st.name}</span>
+                        <span className="truncate max-w-[110px]" title={st.name}>{st.name}</span>
                       </div>
                     </td>
-                    <td className="px-2.5 py-2 font-mono text-slate-600 dark:text-slate-300 whitespace-nowrap border-b border-r border-gray-100 dark:border-[#1A1A1A]">
+                    <td className="px-2 py-1.5 font-mono text-slate-600 dark:text-slate-300 whitespace-nowrap border-b border-r border-gray-100 dark:border-[#1A1A1A]">
                       {st.lrn}
                     </td>
-                    <td className="px-2 py-2 text-right tabular-nums font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap border-b border-r border-gray-100 dark:border-[#1A1A1A]">
+                    <td className="px-2 py-1.5 text-right tabular-nums font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap border-b border-r border-gray-100 dark:border-[#1A1A1A]">
                       {st.attendanceRate.toFixed(2)}%
                     </td>
-                    <td className="px-2 py-2 text-right tabular-nums font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap border-b border-r border-gray-100 dark:border-[#1A1A1A]">
+                    <td className="px-2 py-1.5 text-right tabular-nums font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap border-b border-r border-gray-100 dark:border-[#1A1A1A]">
                       {st.avgScore.toFixed(2)}%
                     </td>
-                    <td className="px-2 py-2 text-right tabular-nums font-bold text-slate-900 dark:text-white whitespace-nowrap border-b border-r border-gray-100 dark:border-[#1A1A1A]">
+                    <td className="px-2 py-1.5 text-right tabular-nums font-bold text-slate-900 dark:text-white whitespace-nowrap border-b border-r border-gray-100 dark:border-[#1A1A1A]">
                       {st.compositeScore.toFixed(2)}%
                     </td>
-                    <td className="px-2 py-2 text-right tabular-nums font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap border-b border-r border-gray-100 dark:border-[#1A1A1A]">
+                    <td className="px-2 py-1.5 text-right tabular-nums font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap border-b border-r border-gray-100 dark:border-[#1A1A1A]">
                       {st.assessmentScoreStr}
                     </td>
-                    <td className="px-2.5 py-2 text-center whitespace-nowrap border-b border-r border-gray-100 dark:border-[#1A1A1A]">
+                    <td className="px-2 py-1.5 text-center whitespace-nowrap border-b border-r border-gray-100 dark:border-[#1A1A1A]">
                       {st.status === 'GRADUATED' ? (
-                        <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-[var(--brand-light)] text-[var(--brand)] border-[var(--brand-border)] dark:bg-[var(--brand)]/15 dark:text-blue-300 dark:border-[var(--brand)]/50">
-                          <GraduationCap className="w-3 h-3" />
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0 rounded-full text-[9.5px] font-semibold border bg-[var(--brand-light)] text-[var(--brand)] border-[var(--brand-border)] dark:bg-[var(--brand)]/15 dark:text-blue-300 dark:border-[var(--brand)]/50">
+                          <GraduationCap className="w-2.5 h-2.5" />
                           Graduated
                         </span>
                       ) : st.status === 'MOVED_UP' ? (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/60">
+                        <span className="inline-flex items-center px-1.5 py-0 rounded-full text-[9.5px] font-semibold border bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/60">
                           Moved Up
                         </span>
                       ) : st.status === 'RETAINED' ? (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-400 dark:border-amber-500/60">
+                        <span className="inline-flex items-center px-1.5 py-0 rounded-full text-[9.5px] font-semibold border bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-400 dark:border-amber-500/60">
                           Retained
                         </span>
                       ) : (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-slate-100 text-slate-600 border-slate-200 dark:bg-zinc-800 dark:text-zinc-400 dark:border-zinc-700">
+                        <span className="inline-flex items-center px-1.5 py-0 rounded-full text-[9.5px] font-semibold border bg-slate-100 text-slate-600 border-slate-200 dark:bg-zinc-800 dark:text-zinc-400 dark:border-zinc-700">
                           {isWindowOpen ? 'Pending' : 'Closed'}
                         </span>
                       )}
                     </td>
-                    <td className="px-2 py-2 text-center whitespace-nowrap border-b border-gray-100 dark:border-[#1A1A1A]">
+                    <td className="px-2 py-1.5 text-center whitespace-nowrap border-b border-gray-100 dark:border-[#1A1A1A]">
                       <Link
                         to={`${isSuperAdmin ? '/superadmin' : '/admin'}/students/edit/${st.id}`}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 hover:text-[var(--brand)] hover:border-[var(--brand)] transition shadow-2xs"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 hover:text-[var(--brand)] hover:border-[var(--brand)] transition"
                         title="Edit / Revert Level"
                       >
                         <Edit className="w-2.5 h-2.5" />
@@ -365,97 +371,98 @@ const ArchiveClassSectionTable: React.FC<ArchiveClassSectionTableProps> = ({
                       </Link>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
 
-          {/* Desktop View (>= 768px): Original Full Table */}
-          <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-[#0A0A0A]">
-            <table className="w-full text-left text-xs divide-y divide-gray-100 dark:divide-[#1A1A1A]">
-              <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] divide-x divide-gray-100 dark:divide-[#1A1A1A] font-bold text-[11px] uppercase tracking-wider text-gray-400 dark:text-slate-400 shadow-xs">
+          {/* Desktop View (>= 768px): Compact Single-Screen Sub-Table */}
+          <div className="hidden md:block overflow-x-auto table-scroll-container rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-[#0A0A0A]">
+            <table className="w-full text-left text-[10px] xl:text-[10.5px] leading-tight divide-y divide-gray-100 dark:divide-[#1A1A1A]">
+              <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] divide-x divide-gray-100 dark:divide-[#1A1A1A] font-extrabold text-[9.5px] xl:text-[10px] uppercase tracking-wide text-gray-600 dark:text-slate-300 shadow-xs">
                 <tr>
-                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] w-10 px-3 py-2 text-center whitespace-nowrap">#</th>
-                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-3 py-2 text-left whitespace-nowrap">
+                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] w-7 px-1.5 py-1.5 text-center whitespace-nowrap">#</th>
+                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-left whitespace-nowrap">
                     <SortableSubHeader label="STUDENT NAME" field="name" align="left" />
                   </th>
-                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-3 py-2 text-left whitespace-nowrap">
+                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-left whitespace-nowrap">
                     <SortableSubHeader label="LRN" field="lrn" align="left" />
                   </th>
-                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-3 py-2 text-right whitespace-nowrap">
-                    <SortableSubHeader label="FINAL AVG ATTENDANCE RATE" field="attendanceRate" align="right" />
+                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-right whitespace-nowrap" title="Final Average Attendance Rate">
+                    <SortableSubHeader label="AVG ATT." field="attendanceRate" align="right" />
                   </th>
-                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-3 py-2 text-right whitespace-nowrap">
-                    <SortableSubHeader label="FINAL AVG SCORE RATE" field="avgScore" align="right" />
+                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-right whitespace-nowrap" title="Final Average Score Rate">
+                    <SortableSubHeader label="AVG SCORE" field="avgScore" align="right" />
                   </th>
-                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-3 py-2 text-right whitespace-nowrap">
-                    <SortableSubHeader label="FINAL AVG COMPOSITE RATING" field="compositeScore" align="right" />
+                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-right whitespace-nowrap" title="Final Average Composite Rating">
+                    <SortableSubHeader label="COMPOSITE" field="compositeScore" align="right" />
                   </th>
-                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-3 py-2 text-right whitespace-nowrap">
+                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-right whitespace-nowrap">
                     <SortableSubHeader
-                      label={activeTab === 'mosy' ? 'MOSY ASSESSMENT' : activeTab === 'eosy' ? 'EOSY ASSESSMENT' : 'SUMMER ASSESSMENT'}
+                      label={activeTab === 'mosy' ? 'MOSY' : activeTab === 'eosy' ? 'EOSY' : 'SUMMER'}
                       field="assessmentScore"
                       align="right"
                     />
                   </th>
-                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-3 py-2 text-center whitespace-nowrap">
+                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-center whitespace-nowrap">
                     <SortableSubHeader label="STATUS" field="status" align="center" />
                   </th>
-                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-3 py-2 text-center whitespace-nowrap">ACTION</th>
+                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] w-14 px-2 py-1.5 text-center whitespace-nowrap">ACTION</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A] bg-white dark:bg-[#0A0A0A]">
                 {sortedStudents.map((st, idx) => (
                   <tr
                     key={st.id}
-                    className="divide-x divide-gray-100 dark:divide-[#1A1A1A] hover:bg-gray-50/70 dark:hover:bg-white/[0.02] transition-colors"
+                    className="divide-x divide-gray-100 dark:divide-[#1A1A1A] odd:bg-white even:bg-slate-50/75 dark:odd:bg-[#0A0A0A] dark:even:bg-[#141414] hover:bg-blue-50/40 dark:hover:bg-white/[0.04] transition-colors"
                   >
-                    <td className="px-3 py-2.5 text-center text-slate-400 font-medium whitespace-nowrap">{idx + 1}</td>
-                    <td className="px-3 py-2.5 font-semibold text-slate-900 dark:text-white whitespace-nowrap">
+                    <td className="px-1.5 py-1 text-center text-gray-400 dark:text-slate-500 font-normal whitespace-nowrap">{idx + 1}</td>
+                    <td className="px-2 py-1 font-semibold text-gray-900 dark:text-slate-100 whitespace-nowrap">
                       {st.name}
                     </td>
-                    <td className="px-3 py-2.5 font-mono text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                    <td className="px-2 py-1 font-mono text-gray-600 dark:text-slate-300 whitespace-nowrap">
                       {st.lrn}
                     </td>
-                    <td className="px-3 py-2.5 text-right tabular-nums font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                    <td className="px-2 py-1 text-right tabular-nums font-medium text-gray-700 dark:text-slate-300 whitespace-nowrap">
                       {st.attendanceRate.toFixed(2)}%
                     </td>
-                    <td className="px-3 py-2.5 text-right tabular-nums font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                    <td className="px-2 py-1 text-right tabular-nums font-medium text-gray-700 dark:text-slate-300 whitespace-nowrap">
                       {st.avgScore.toFixed(2)}%
                     </td>
-                    <td className="px-3 py-2.5 text-right tabular-nums font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                    <td className="px-2 py-1 text-right tabular-nums font-bold text-gray-900 dark:text-slate-100 whitespace-nowrap">
                       {st.compositeScore.toFixed(2)}%
                     </td>
-                    <td className="px-3 py-2.5 text-right tabular-nums font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                    <td className="px-2 py-1 text-right tabular-nums font-medium text-gray-700 dark:text-slate-300 whitespace-nowrap">
                       {st.assessmentScoreStr}
                     </td>
-                    <td className="px-3 py-2.5 text-center whitespace-nowrap">
+                    <td className="px-2 py-1 text-center whitespace-nowrap">
                       {st.status === 'GRADUATED' ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border bg-[var(--brand-light)] text-[var(--brand)] border-[var(--brand-border)] dark:bg-[var(--brand)]/15 dark:text-blue-300 dark:border-[var(--brand)]/50">
-                          <GraduationCap className="w-3.5 h-3.5" />
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0 rounded-full text-[9.5px] font-semibold border bg-[var(--brand-light)] text-[var(--brand)] border-[var(--brand-border)] dark:bg-[var(--brand)]/15 dark:text-blue-300 dark:border-[var(--brand)]/50">
+                          <GraduationCap className="w-2.5 h-2.5" />
                           Graduated
                         </span>
                       ) : st.status === 'MOVED_UP' ? (
-                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/60">
-                          Moved Up ARAL Level
+                        <span className="inline-flex items-center px-1.5 py-0 rounded-full text-[9.5px] font-semibold border bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/60">
+                          Moved Up
                         </span>
                       ) : st.status === 'RETAINED' ? (
-                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-400 dark:border-amber-500/60">
-                          Retained ARAL Level
+                        <span className="inline-flex items-center px-1.5 py-0 rounded-full text-[9.5px] font-semibold border bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-400 dark:border-amber-500/60">
+                          Retained
                         </span>
                       ) : (
-                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border bg-slate-100 text-slate-600 border-slate-200 dark:bg-zinc-800 dark:text-zinc-400 dark:border-zinc-700">
-                          {isWindowOpen ? 'Pending Evaluation' : 'Closed'}
+                        <span className="inline-flex items-center px-1.5 py-0 rounded-full text-[9.5px] font-semibold border bg-slate-100 text-slate-600 border-slate-200 dark:bg-zinc-800 dark:text-zinc-400 dark:border-zinc-700">
+                          {isWindowOpen ? 'Pending' : 'Closed'}
                         </span>
                       )}
                     </td>
-                    <td className="px-3 py-2.5 text-center whitespace-nowrap">
+                    <td className="px-2 py-1 text-center whitespace-nowrap">
                       <Link
                         to={`${isSuperAdmin ? '/superadmin' : '/admin'}/students/edit/${st.id}`}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 hover:text-[var(--brand)] hover:border-[var(--brand)] transition shadow-2xs"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 hover:text-[var(--brand)] hover:border-[var(--brand)] transition"
                         title="Edit / Revert Level"
                       >
-                        <Edit className="w-3 h-3" />
+                        <Edit className="w-2.5 h-2.5" />
                         <span>Edit</span>
                       </Link>
                     </td>
@@ -1265,15 +1272,15 @@ export const AssessmentsArchive: React.FC = () => {
                 )}
               </div>
             </div>
-            <div className="relative w-full sm:w-72">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 dark:text-zinc-500" />
+            <div className="relative w-full sm:w-64">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400 pointer-events-none" />
               <input
                 type="text"
                 placeholder="Search tutor, student, LRN, section..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 disabled={concludedTabsForSelectedYear.length === 0}
-                className="w-full pl-8 pr-3 py-1.5 bg-gray-50 dark:bg-[#111111] border border-gray-200 dark:border-[#1A1A1A] rounded-lg text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[var(--brand)] disabled:opacity-50 disabled:cursor-not-allowed"
+                className="h-8 w-full pl-8 pr-2.5 bg-gray-50 dark:bg-[#161616] border border-gray-200 dark:border-[#222222] rounded-md text-xs text-gray-800 dark:text-slate-100 placeholder:text-gray-400 focus:outline-none focus:border-[var(--brand)] focus:bg-white dark:focus:bg-[#111111] transition disabled:opacity-50 disabled:cursor-not-allowed"
               />
             </div>
           </div>
@@ -1300,23 +1307,24 @@ export const AssessmentsArchive: React.FC = () => {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full md:min-w-[760px] divide-y divide-gray-100 dark:divide-[#1A1A1A] text-left text-sm font-normal">
-                <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] shadow-xs">
-                  <tr className="divide-x divide-gray-100 dark:divide-[#1A1A1A] bg-gray-50 dark:bg-[#111111]">
-                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-2.5 sm:px-4 py-2 sm:py-2.5 text-left w-[44%] sm:w-auto">
+              <table className="w-full divide-y divide-gray-100 dark:divide-[#1A1A1A] text-left text-[10.5px] xl:text-[11px] leading-tight font-normal">
+                <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] shadow-xs">
+                  <tr className="divide-x divide-gray-100 dark:divide-[#1A1A1A] bg-gray-50 dark:bg-[#151515]">
+                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2.5 py-1.5 text-left w-[44%] sm:w-auto">
                       <SortableHeader label="TUTOR NAME" field="tutorName" />
                     </th>
-                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-1.5 sm:px-4 py-2 sm:py-2.5 text-right w-[26%] sm:w-auto">
+                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2.5 py-1.5 text-right w-[26%] sm:w-auto">
                       <SortableHeader label="TOTAL STUDENTS" shortLabel="STUDENTS" field="totalStudents" align="right" />
                     </th>
-                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-1.5 sm:px-4 py-2 sm:py-2.5 text-center w-[30%] sm:w-auto">
+                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2.5 py-1.5 text-center w-[30%] sm:w-auto">
                       <SortableHeader label="OUTCOME SUMMARY" shortLabel="OUTCOMES" field="outcomeSummary" align="center" />
                     </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A] bg-white dark:bg-[#0A0A0A]">
-                  {sortedAndFilteredRows.map((row) => {
+                  {sortedAndFilteredRows.map((row, rowIdx) => {
                     const isExpanded = expandedTutorIds.has(row.id);
+                    const isEvenRow = rowIdx % 2 === 1;
 
                     return (
                       <React.Fragment key={row.id}>
@@ -1325,53 +1333,55 @@ export const AssessmentsArchive: React.FC = () => {
                           onClick={() => toggleTutorExpand(row.id)}
                           className={`group divide-x divide-gray-100 dark:divide-[#1A1A1A] transition-colors cursor-pointer select-none ${
                             isExpanded
-                              ? 'bg-slate-50/80 dark:bg-white/[0.04]'
-                              : 'hover:bg-gray-50/80 dark:hover:bg-white/[0.02]'
+                              ? 'bg-blue-50/50 dark:bg-blue-950/20'
+                              : isEvenRow
+                                ? 'bg-slate-50/75 dark:bg-[#141414] hover:bg-blue-50/40 dark:hover:bg-white/[0.04]'
+                                : 'bg-white dark:bg-[#0A0A0A] hover:bg-blue-50/40 dark:hover:bg-white/[0.04]'
                           }`}
                         >
-                          <td className="px-2.5 sm:px-4 py-2 sm:py-3 font-semibold text-gray-900 dark:text-slate-100">
-                            <div className="flex items-center gap-1 sm:gap-2 min-w-0">
+                          <td className="px-2.5 py-1.5 font-semibold text-gray-900 dark:text-slate-100">
+                            <div className="flex items-center gap-1.5 min-w-0">
                               {isExpanded ? (
-                                <ChevronDown className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[var(--brand)] shrink-0 transition-transform" />
+                                <ChevronDown className="w-3.5 h-3.5 text-[var(--brand)] shrink-0 transition-transform" />
                               ) : (
-                                <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-gray-400 group-hover:text-gray-600 dark:text-zinc-500 shrink-0 transition-transform" />
+                                <ChevronRight className="w-3.5 h-3.5 text-gray-400 group-hover:text-gray-600 dark:text-zinc-500 shrink-0 transition-transform" />
                               )}
-                              <span className="truncate text-xs sm:text-sm">{row.tutorName}</span>
+                              <span className="truncate text-[11px] sm:text-xs">{row.tutorName}</span>
                             </div>
                           </td>
-                          <td className="px-1.5 sm:px-4 py-2 sm:py-3 text-right tabular-nums text-gray-700 dark:text-slate-300 whitespace-nowrap text-xs font-medium">
+                          <td className="px-2.5 py-1.5 text-right tabular-nums text-gray-700 dark:text-slate-300 whitespace-nowrap text-[11px] font-medium">
                             {row.totalStudents} <span className="hidden sm:inline">Students</span>
                           </td>
-                          <td className="px-1.5 sm:px-4 py-2 sm:py-3 text-center">
-                            <div className="flex items-center justify-center gap-1 sm:gap-1.5 flex-wrap">
+                          <td className="px-2.5 py-1.5 text-center">
+                            <div className="flex items-center justify-center gap-1 flex-wrap">
                               {row.graduatedCount > 0 && (
-                                <span className="inline-flex items-center gap-0.5 px-1.5 sm:px-2 py-0.5 rounded-full text-[10px] sm:text-xs font-semibold border bg-[var(--brand-light)] text-[var(--brand)] border-[var(--brand-border)] dark:bg-[var(--brand)]/15 dark:text-blue-300 dark:border-[var(--brand)]/50">
-                                  <GraduationCap className="w-3 h-3" />
+                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0 rounded-full text-[10px] font-semibold border bg-[var(--brand-light)] text-[var(--brand)] border-[var(--brand-border)] dark:bg-[var(--brand)]/15 dark:text-blue-300 dark:border-[var(--brand)]/50">
+                                  <GraduationCap className="w-2.5 h-2.5" />
                                   {row.graduatedCount} <span className="hidden sm:inline">Graduated</span>
                                 </span>
                               )}
                               {row.movedUpCount > 0 && (
-                                <span className="inline-flex items-center px-1.5 sm:px-2 py-0.5 rounded-full text-[10px] sm:text-xs font-semibold border bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/60">
+                                <span className="inline-flex items-center px-1.5 py-0 rounded-full text-[10px] font-semibold border bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/60">
                                   {row.movedUpCount} <span className="hidden sm:inline">Moved Up</span>
                                 </span>
                               )}
                               {row.retainedCount > 0 && (
-                                <span className="inline-flex items-center px-1.5 sm:px-2 py-0.5 rounded-full text-[10px] sm:text-xs font-semibold border bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-400 dark:border-amber-500/60">
+                                <span className="inline-flex items-center px-1.5 py-0 rounded-full text-[10px] font-semibold border bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-400 dark:border-amber-500/60">
                                   {row.retainedCount} <span className="hidden sm:inline">Retained</span>
                                 </span>
                               )}
                               {row.pendingCount > 0 && row.graduatedCount === 0 && row.movedUpCount === 0 && row.retainedCount === 0 && (
-                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] sm:text-xs font-semibold border bg-slate-100 text-slate-600 border-slate-200 dark:bg-zinc-800 dark:text-zinc-400 dark:border-zinc-700">
+                                <span className="inline-flex items-center px-1.5 py-0 rounded-full text-[10px] font-semibold border bg-slate-100 text-slate-600 border-slate-200 dark:bg-zinc-800 dark:text-zinc-400 dark:border-zinc-700">
                                   {isWindowOpen ? 'Pending' : 'Closed'}
                                 </span>
                               )}
                               {row.pendingCount > 0 && (row.graduatedCount > 0 || row.movedUpCount > 0 || row.retainedCount > 0) && (
-                                <span className="inline-flex items-center px-1.5 sm:px-2 py-0.5 rounded-full text-[10px] sm:text-xs font-semibold border bg-slate-100 text-slate-600 border-slate-200 dark:bg-zinc-800 dark:text-zinc-400 dark:border-zinc-700">
+                                <span className="inline-flex items-center px-1.5 py-0 rounded-full text-[10px] font-semibold border bg-slate-100 text-slate-600 border-slate-200 dark:bg-zinc-800 dark:text-zinc-400 dark:border-zinc-700">
                                   {row.pendingCount} {isWindowOpen ? 'Pending' : 'Closed'}
                                 </span>
                               )}
                               {row.totalStudents === 0 && (
-                                <span className="text-xs text-slate-400">No Students</span>
+                                <span className="text-[11px] text-slate-400">No Students</span>
                               )}
                             </div>
                           </td>
@@ -1381,7 +1391,7 @@ export const AssessmentsArchive: React.FC = () => {
                         {isExpanded && (
                           <tr className="bg-slate-50/40 dark:bg-zinc-950/40">
                             <td colSpan={3} className="p-0 max-w-0">
-                              <div className="p-2.5 sm:p-5 border-y border-slate-200 dark:border-zinc-800 space-y-4 sm:space-y-5 w-full min-w-0 overflow-hidden">
+                              <div className="p-2 sm:p-3 border-y border-slate-200 dark:border-zinc-800 space-y-3 w-full min-w-0 overflow-hidden">
                                 {row.students.length === 0 ? (
                                   <div className="p-4 text-center text-xs text-slate-500 dark:text-zinc-400 bg-white dark:bg-[#0A0A0A] rounded-xl border border-slate-200 dark:border-zinc-800">
                                     No students assigned to this tutor for this school year.

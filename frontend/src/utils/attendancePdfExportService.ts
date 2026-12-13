@@ -435,8 +435,14 @@ export const exportAttendanceToPdf = async (
     currentY += rowHeight;
   });
 
+  // Subtle Legend directly below the attendance table
+  pdf.setFont('times', 'italic');
+  pdf.setFontSize(7);
+  pdf.setTextColor(71, 85, 105);
+  pdf.text('Legend: / = Present, x = Absent', marginX, currentY + 8.5);
+
   // Render Signatures below table
-  currentY += signatureBlockGap;
+  currentY += Math.max(13, signatureBlockGap);
   if (currentY + signaturesBodyHeight > pageHeight - marginBottom + 1.5) {
     pdf.addPage(pageFormat, 'portrait');
     currentY = marginTop + 10;

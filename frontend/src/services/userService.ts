@@ -8,12 +8,15 @@ export interface GetUsersParams {
   status?: string;
   ordering?: string;
   page?: number;
+  page_size?: number;
   assigned_tutor?: string;
   subject?: string;
   aral_level?: string;
   grade_level?: string;
   section?: string;
   include_graduated?: boolean;
+  include_dropped?: boolean;
+  archived?: boolean;
 }
 
 export interface GetUsersResponse {
@@ -21,6 +24,23 @@ export interface GetUsersResponse {
   next: string | null;
   previous: string | null;
   results: User[];
+}
+
+export interface DuplicateStudentNameMatch {
+  id?: string;
+  first_name: string;
+  middle_name: string;
+  last_name: string;
+  existing_lrn: string;
+  existing_full_name: string;
+  existing_middle_name: string;
+}
+
+export interface StudentDuplicateCheckInput {
+  id?: string;
+  first_name: string;
+  middle_name?: string;
+  last_name: string;
 }
 
 export interface UserActivityItem {
@@ -133,6 +153,28 @@ export const userService = {
     }
   },
 
+  checkExistingStudents: async (
+    lrns: string[],
+    students: StudentDuplicateCheckInput[]
+  ): Promise<{ existing_lrns: string[]; duplicate_names: DuplicateStudentNameMatch[] }> => {
+    if ((!lrns || lrns.length === 0) && (!students || students.length === 0)) {
+      return { existing_lrns: [], duplicate_names: [] };
+    }
+    try {
+      const response = await api.post<{
+        existing_lrns?: string[];
+        duplicate_names?: DuplicateStudentNameMatch[];
+      }>('/users/check-lrns/', { lrns, students });
+      return {
+        existing_lrns: response.data.existing_lrns || [],
+        duplicate_names: response.data.duplicate_names || [],
+      };
+    } catch (err) {
+      console.warn('Failed to call check-lrns endpoint for students:', err);
+      return { existing_lrns: [], duplicate_names: [] };
+    }
+  },
+
   getUser: async (id: string): Promise<User> => {
     const response = await api.get<User>(`/users/${id}/`);
     return response.data;
@@ -192,6 +234,20 @@ export const userService = {
 
   deactivateUser: async (id: string): Promise<{ detail: string }> => {
     const response = await api.patch<{ detail: string }>(`/users/${id}/deactivate/`);
+    return response.data;
+  },
+
+  archiveUser: async (id: string, reason: string): Promise<{ detail: string; archive_reason: string }> => {
+    const response = await api.patch<{ detail: string; archive_reason: string }>(`/users/${id}/archive/`, { reason });
+    cachedTutors = null;
+    invalidateTutorStudentsCache();
+    return response.data;
+  },
+
+  restoreUser: async (id: string): Promise<{ detail: string }> => {
+    const response = await api.patch<{ detail: string }>(`/users/${id}/restore/`);
+    cachedTutors = null;
+    invalidateTutorStudentsCache();
     return response.data;
   },
 

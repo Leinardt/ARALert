@@ -476,9 +476,16 @@ export const exportAttendanceToExcel = async (data: AttendanceExportData) => {
     currentRow++;
   });
 
-  // Footer Signatures (Order: 1. Line for signature, 2. Fullname below line, 3. Role below fullname)
-  worksheet.getRow(currentRow).height = isDense ? 8 : isCompact ? 12 : 16;
+  // Subtle Legend directly below the attendance table (replaces spacer row to preserve 1-page fit)
+  worksheet.mergeCells(`A${currentRow}:${lastColLetter}${currentRow}`);
+  const legendCell = worksheet.getCell(`A${currentRow}`);
+  legendCell.value = 'Legend: / = Present, x = Absent';
+  legendCell.font = { name: fontMain, size: 7.5, italic: true, color: { argb: 'FF475569' } };
+  legendCell.alignment = { horizontal: 'left', vertical: 'middle' };
+  worksheet.getRow(currentRow).height = isDense ? 10 : isCompact ? 12 : 14;
   currentRow++;
+
+  // Footer Signatures (Order: 1. Line for signature, 2. Fullname below line, 3. Role below fullname)
 
   // Calculate right signature column bounds (target width >= 34 units for generous readable clearance)
   let rightSigWidth = 0;

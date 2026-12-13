@@ -1418,6 +1418,9 @@ export const ExportAttendanceModal: React.FC<ExportAttendanceModalProps> = ({
                       )}
                     </tbody>
                   </table>
+                  <p className="mt-1 text-[9.5px] italic text-slate-600 leading-tight">
+                    Legend: / = Present, x = Absent
+                  </p>
 
                   {/* Footer Signatures (Order: 1. Line for signature, 2. Fullname below line, 3. Role below fullname) */}
                   <div className={`text-xs text-slate-900 ${isPreviewDense ? 'mt-4 space-y-3' : isPreviewCompact ? 'mt-6 space-y-4' : 'mt-10 space-y-7'}`}>

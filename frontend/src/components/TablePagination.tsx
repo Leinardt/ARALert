@@ -35,47 +35,56 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
     pageNumbers.push(i);
   }
 
-  // Left arrow: only appears when not on the first block (i.e. startPage > 1)
-  // because pages 1-5 have nothing to go back to.
-  const showLeftArrow = startPage > 1;
-
-  // Right arrow: only appears when there are more pages beyond the current 5-page block
-  const showRightArrow = totalPages > endPage;
-
+  const canGoPrev = page > 1;
+  const canGoNext = page < totalPages;
   const currentCount = totalItems === 0 ? 0 : Math.min(pageSize, Math.max(0, totalItems - (page - 1) * pageSize));
 
   return (
-    <div className={`px-4 py-3 bg-gray-50/70 dark:bg-[#111111] border-t border-gray-100 dark:border-[#1A1A1A] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs ${className}`}>
+    <div className={`px-4 py-2.5 bg-gray-50/70 dark:bg-[#111111] border-t border-gray-100 dark:border-[#1A1A1A] flex flex-col sm:flex-row items-center justify-between gap-2.5 text-xs ${className}`}>
       <div className="flex items-center gap-2 text-gray-500 dark:text-slate-400">
         {customShowingText ? (
           customShowingText
         ) : (
           <span>
-            Showing <strong className="font-semibold text-gray-800 dark:text-slate-200">{currentCount}</strong> {itemLabel || 'rows of records'}
+            Showing <strong className="font-semibold text-gray-800 dark:text-slate-200">{currentCount}</strong> of{' '}
+            <strong className="font-semibold text-gray-800 dark:text-slate-200">{totalItems}</strong> {itemLabel || 'records'}
           </span>
         )}
       </div>
 
-      <div className="flex items-center gap-4">
-        <span className="text-[11px] font-medium text-gray-400 dark:text-slate-500">
+      <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
+        <span className="text-[11px] font-medium text-gray-400 dark:text-slate-500 whitespace-nowrap">
           Page {page} of {totalPages}
         </span>
 
-        <div className="flex items-center gap-1.5">
-          {/* Left Arrow (only when on subsequent page groups beyond 1-5) */}
-          {showLeftArrow && (
-            <button
-              type="button"
-              onClick={() => onPageChange(Math.max(1, startPage - 5))}
-              className="w-7 h-7 flex items-center justify-center rounded-md border border-gray-200 dark:border-[#222222] bg-white dark:bg-[#0A0A0A] text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-neutral-800 transition cursor-pointer"
-              title="Previous pages"
-              aria-label="Previous pages"
-            >
-              <ChevronLeft className="w-3.5 h-3.5" />
-            </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            disabled={!canGoPrev}
+            onClick={() => onPageChange(Math.max(1, page - 1))}
+            className="w-7 h-7 flex items-center justify-center rounded-md border border-gray-200 dark:border-[#222222] bg-white dark:bg-[#0A0A0A] text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-neutral-800 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-white dark:disabled:hover:bg-[#0A0A0A]"
+            title="Previous page"
+            aria-label="Previous page"
+          >
+            <ChevronLeft className="w-3.5 h-3.5" />
+          </button>
+
+          {startPage > 1 && (
+            <>
+              <button
+                type="button"
+                onClick={() => onPageChange(1)}
+                className="min-w-[28px] h-7 px-2 flex items-center justify-center rounded-md text-xs font-bold bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#222222] text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-neutral-800 transition cursor-pointer"
+                aria-label="Page 1"
+              >
+                1
+              </button>
+              {startPage > 2 && (
+                <span className="px-1 text-gray-400 dark:text-slate-500 select-none">...</span>
+              )}
+            </>
           )}
 
-          {/* 1-5 Numeric Page Buttons (only existing pages) */}
           {pageNumbers.map((p) => {
             const isCurrent = p === page;
             return (
@@ -96,18 +105,32 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
             );
           })}
 
-          {/* Right Arrow (only when more pages exist beyond current group) */}
-          {showRightArrow && (
-            <button
-              type="button"
-              onClick={() => onPageChange(Math.min(totalPages, startPage + 5))}
-              className="w-7 h-7 flex items-center justify-center rounded-md border border-gray-200 dark:border-[#222222] bg-white dark:bg-[#0A0A0A] text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-neutral-800 transition cursor-pointer"
-              title="Next pages"
-              aria-label="Next pages"
-            >
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
+          {endPage < totalPages && (
+            <>
+              {endPage < totalPages - 1 && (
+                <span className="px-1 text-gray-400 dark:text-slate-500 select-none">...</span>
+              )}
+              <button
+                type="button"
+                onClick={() => onPageChange(totalPages)}
+                className="min-w-[28px] h-7 px-2 flex items-center justify-center rounded-md text-xs font-bold bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#222222] text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-neutral-800 transition cursor-pointer"
+                aria-label={`Page ${totalPages}`}
+              >
+                {totalPages}
+              </button>
+            </>
           )}
+
+          <button
+            type="button"
+            disabled={!canGoNext}
+            onClick={() => onPageChange(Math.min(totalPages, page + 1))}
+            className="w-7 h-7 flex items-center justify-center rounded-md border border-gray-200 dark:border-[#222222] bg-white dark:bg-[#0A0A0A] text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-neutral-800 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-white dark:disabled:hover:bg-[#0A0A0A]"
+            title="Next page"
+            aria-label="Next page"
+          >
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
         </div>
       </div>
     </div>

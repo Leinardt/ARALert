@@ -191,7 +191,7 @@ def get_active_semester_context() -> dict:
 def get_active_semester_students_qs(current_semester: str):
     """Return active non-graduated ARAL students scoped to the active semester."""
     qs = (
-        User.objects.filter(role='student', is_active=True, is_superuser=False)
+        User.objects.filter(role='student', is_active=True, is_archived=False, is_superuser=False)
         .exclude(aral_level__iexact='graduated')
         .select_related('assigned_tutor')
     )

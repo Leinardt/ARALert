@@ -648,7 +648,7 @@ export const exportAttendanceToDocx = async (data: AttendanceExportData): Promis
   const spacerW = Math.floor(availWidth * 0.12);
   const rightSigW = availWidth - leftSigW - spacerW;
 
-  const sigTopGapDxa = isDense ? 140 : isCompact ? 200 : isMedium ? 260 : 340;
+  const sigTopGapDxa = isDense ? 100 : isCompact ? 150 : isMedium ? 210 : 280;
   const sigSignSpaceDxa = isDense ? 180 : isCompact ? 240 : isMedium ? 300 : 380;
   const sigMidGapDxa = isDense ? 120 : isCompact ? 160 : isMedium ? 200 : 260;
   const sigLabelSize = isDense ? 16 : 17;
@@ -855,6 +855,19 @@ export const exportAttendanceToDocx = async (data: AttendanceExportData): Promis
           metaTable,
           new Paragraph({ spacing: { before: 0, after: isDense || isCompact ? 20 : 40, line: 40 } }),
           attendanceTable,
+          new Paragraph({
+            alignment: AlignmentType.LEFT,
+            spacing: { before: 45, after: 0, line: 180 },
+            children: [
+              new TextRun({
+                text: 'Legend: / = Present, x = Absent',
+                font: 'Times New Roman',
+                size: 14, // 7pt subtle italic
+                italics: true,
+                color: '475569',
+              }),
+            ],
+          }),
           sigBlockTable,
         ],
       },

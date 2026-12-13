@@ -1,17 +1,59 @@
 import type React from 'react';
 import type { User } from '../types';
 
+export const isNaMiddleName = (middleName?: string | null): boolean => {
+  const clean = (middleName || '').trim().toUpperCase();
+  return clean === 'N/A' || clean === 'NA' || clean === 'N.A.' || clean === 'NONE';
+};
+
+export const normalizeMiddleNameInput = (middleName?: string | null): string => {
+  const clean = (middleName || '').trim().replace(/\s+/g, ' ').toUpperCase();
+  if (!clean) return '';
+  if (isNaMiddleName(clean)) return 'N/A';
+  return clean;
+};
+
+export const isValidFullMiddleName = (middleName?: string | null): boolean => {
+  const norm = normalizeMiddleNameInput(middleName);
+  if (!norm) return false;
+  if (norm === 'N/A') return true;
+  const lettersOnly = norm.replace(/[^A-ZÑ]/g, '');
+  return lettersOnly.length >= 2;
+};
+
+export const getStudentBaseNameKey = (
+  student: Partial<User> | { first_name?: string; last_name?: string } | null | undefined
+): string => {
+  if (!student) return '';
+  const ln = (student.last_name || '').trim().replace(/\s+/g, ' ').toUpperCase();
+  const fn = (student.first_name || '').trim().replace(/\s+/g, ' ').toUpperCase();
+  if (!ln || !fn) return '';
+  return `${ln}|${fn}`;
+};
+
+export const getDuplicateStudentBaseNameKeys = (
+  students: Array<Partial<User> | { first_name?: string; last_name?: string }>
+): Set<string> => {
+  const counts = new Map<string, number>();
+  students.forEach((s) => {
+    const key = getStudentBaseNameKey(s);
+    if (key) counts.set(key, (counts.get(key) || 0) + 1);
+  });
+  const dups = new Set<string>();
+  counts.forEach((count, key) => {
+    if (count > 1) dups.add(key);
+  });
+  return dups;
+};
+
 /**
  * Format student name to the standard academic / DepEd format:
- * LASTNAME, FIRSTNAME M.I.
- *
- * Examples:
- * - { first_name: 'Juan', last_name: 'Dela Cruz', middle_name: 'Ponce' } -> 'DELA CRUZ, JUAN P.'
- * - { first_name: 'Juan', last_name: 'Dela Cruz' } -> 'DELA CRUZ, JUAN'
- * - 'DELA CRUZ, JUAN P.' -> 'DELA CRUZ, JUAN P.'
+ * LASTNAME, FIRSTNAME M.I. (or LASTNAME, FIRSTNAME FULL_MIDDLE when fullMiddle=true).
+ * Treats explicit 'N/A' middle names as absent for display.
  */
 export const formatStudentName = (
-  student: Partial<User> | { first_name?: string; last_name?: string; middle_name?: string; full_name?: string } | string | null | undefined
+  student: Partial<User> | { first_name?: string; last_name?: string; middle_name?: string; full_name?: string } | string | null | undefined,
+  options?: { fullMiddle?: boolean }
 ): string => {
   if (!student) return '';
 
@@ -29,9 +71,10 @@ export const formatStudentName = (
 
   const ln = (student.last_name || '').toUpperCase().trim();
   const fn = (student.first_name || '').toUpperCase().trim();
+  const rawMid = (student.middle_name || '').toUpperCase().trim();
   let mi = '';
-  if (student.middle_name && student.middle_name.trim()) {
-    mi = `${student.middle_name.trim()[0].toUpperCase()}.`;
+  if (rawMid && !isNaMiddleName(rawMid)) {
+    mi = options?.fullMiddle ? rawMid : `${rawMid[0]}.`;
   }
 
   if (ln && fn) {
@@ -52,6 +95,25 @@ export const formatStudentName = (
   }
 
   return (student.full_name || '').toUpperCase().trim();
+};
+
+/**
+ * Format a student's name for tables/lists, automatically expanding to the full Middle Name
+ * whenever another student shares the same First + Last name.
+ */
+export const formatDisambiguatedStudentName = (
+  student: Partial<User> | { first_name?: string; last_name?: string; middle_name?: string; full_name?: string },
+  duplicateBaseKeys?: Set<string>
+): string => {
+  const baseKey = getStudentBaseNameKey(student);
+  const needsFullMiddle = Boolean(baseKey && duplicateBaseKeys?.has(baseKey));
+  if (needsFullMiddle) {
+    return formatStudentName(student, { fullMiddle: true });
+  }
+  if (student.full_name && student.full_name.trim()) {
+    return student.full_name;
+  }
+  return formatStudentName(student);
 };
 
 /**

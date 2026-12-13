@@ -94,8 +94,10 @@ export const computeStudentRiskRows = (
   grades: Grade[],
   attendanceLogs: Attendance[]
 ): StudentRiskRow[] => {
-  // Defensive: always work with arrays regardless of what callers pass in
-  const safeStudents: User[] = toArray<User>(students);
+  // Defensive: always work with arrays and exclude archived/inactive students from analytics
+  const safeStudents: User[] = toArray<User>(students).filter(
+    (student) => student.is_active !== false && !student.is_archived
+  );
   const safeGrades: Grade[] = toArray<Grade>(grades);
   const safeAtt: Attendance[] = toArray<Attendance>(attendanceLogs);
 
@@ -258,7 +260,9 @@ export const buildCompositeTrendPoints = ({
   trendPage: number;
   activeMilestone: string;
 }): CompositeTrendPoint[] => {
-  const safeStudents = toArray<User>(students);
+  const safeStudents = toArray<User>(students).filter(
+    (student) => student.is_active !== false && !student.is_archived
+  );
   const safeGrades = toArray<Grade>(grades);
   const safeAtt = toArray<Attendance>(attendanceLogs);
 
