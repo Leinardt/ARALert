@@ -249,12 +249,12 @@ const InteractiveTutorChart: React.FC<{
             </feMerge>
           </filter>
           <style>{`
-            @keyframes traceLine {
+            @keyframes sweepLineClip {
               0% {
-                stroke-dashoffset: 1000;
+                transform: scaleX(0);
               }
               100% {
-                stroke-dashoffset: 0;
+                transform: scaleX(1);
               }
             }
             @keyframes revealArea {
@@ -282,10 +282,8 @@ const InteractiveTutorChart: React.FC<{
                 transform: scale(1);
               }
             }
-            .chart-line-trace {
-              stroke-dasharray: 1000;
-              stroke-dashoffset: 1000;
-              animation: traceLine 1.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+            .chart-line-sweep {
+              animation: sweepLineClip 1.45s cubic-bezier(0.22, 1, 0.36, 1) both;
             }
             .chart-area-reveal {
               opacity: 0;
@@ -298,11 +296,10 @@ const InteractiveTutorChart: React.FC<{
               animation: popMarker 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
             }
             @media (prefers-reduced-motion: reduce) {
-              .chart-line-trace,
+              .chart-line-sweep,
               .chart-area-reveal,
               .chart-marker-pop {
                 animation: none !important;
-                stroke-dashoffset: 0 !important;
                 opacity: 1 !important;
                 transform: none !important;
               }
@@ -417,20 +414,32 @@ const InteractiveTutorChart: React.FC<{
                     transition: 'opacity 180ms ease',
                   }}
                 >
-                  {segments.map((seg, segIdx) => (
-                    <path
-                      key={`${series.id}-seg-${segIdx}`}
-                      pathLength={1000}
-                      d={seg.d}
-                      fill="none"
-                      stroke={seg.color}
-                      strokeWidth={isFocused ? 3.25 : 2.35}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className="chart-line-trace"
-                      style={{ animationDelay: `${(sIdx * 0.08 + segIdx * 0.04).toFixed(2)}s` }}
+                  <clipPath id={`tutor-series-clip-${sIdx}`}>
+                    <rect
+                      x={paddingLeft - 12}
+                      y={paddingTop - 20}
+                      width={chartW + 24}
+                      height={chartH + 40}
+                      className="chart-line-sweep"
+                      style={{
+                        transformOrigin: `${paddingLeft - 12}px 0px`,
+                        animationDelay: `${(sIdx * 0.12).toFixed(2)}s`,
+                      }}
                     />
-                  ))}
+                  </clipPath>
+                  <g clipPath={`url(#tutor-series-clip-${sIdx})`}>
+                    {segments.map((seg, segIdx) => (
+                      <path
+                        key={`${series.id}-seg-${segIdx}`}
+                        d={seg.d}
+                        fill="none"
+                        stroke={seg.color}
+                        strokeWidth={isFocused ? 3.25 : 2.35}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    ))}
+                  </g>
                   {series.validPoints.map((p, idx) => (
                     <circle
                       key={`${series.id}-dot-${idx}`}
@@ -455,33 +464,41 @@ const InteractiveTutorChart: React.FC<{
             return (
               <>
                 {/* Directional Trend Line & Subtle Area (Green up, Orange flat, Red down) */}
-                {segments.map((seg, segIdx) => (
-                  <g key={`single-seg-${segIdx}`}>
-                    <path d={seg.areaD} fill={seg.color} fillOpacity="0.09" className="chart-area-reveal" />
-                    <path
-                      pathLength={1000}
-                      d={seg.d}
-                      fill="none"
-                      stroke={seg.color}
-                      strokeWidth="5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      opacity="0.22"
-                      filter="url(#tutorChartGlow)"
-                      className="chart-line-trace"
-                    />
-                    <path
-                      pathLength={1000}
-                      d={seg.d}
-                      fill="none"
-                      stroke={seg.color}
-                      strokeWidth="2.75"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className="chart-line-trace"
-                    />
-                  </g>
-                ))}
+                <clipPath id="tutor-single-line-clip">
+                  <rect
+                    x={paddingLeft - 12}
+                    y={paddingTop - 20}
+                    width={chartW + 24}
+                    height={chartH + 40}
+                    className="chart-line-sweep"
+                    style={{ transformOrigin: `${paddingLeft - 12}px 0px` }}
+                  />
+                </clipPath>
+                <g clipPath="url(#tutor-single-line-clip)">
+                  {segments.map((seg, segIdx) => (
+                    <g key={`single-seg-${segIdx}`}>
+                      <path d={seg.areaD} fill={seg.color} fillOpacity="0.09" className="chart-area-reveal" />
+                      <path
+                        d={seg.d}
+                        fill="none"
+                        stroke={seg.color}
+                        strokeWidth="5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        opacity="0.22"
+                        filter="url(#tutorChartGlow)"
+                      />
+                      <path
+                        d={seg.d}
+                        fill="none"
+                        stroke={seg.color}
+                        strokeWidth="2.75"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </g>
+                  ))}
+                </g>
 
                 {/* Data point markers */}
                 {validPoints.map((p, idx) => {

@@ -172,12 +172,12 @@ const InteractivePrincipalPerformanceChart: React.FC<{
       >
         <defs>
           <style>{`
-            @keyframes traceLine {
+            @keyframes sweepLineClip {
               0% {
-                stroke-dashoffset: 1000;
+                transform: scaleX(0);
               }
               100% {
-                stroke-dashoffset: 0;
+                transform: scaleX(1);
               }
             }
             @keyframes revealArea {
@@ -205,10 +205,8 @@ const InteractivePrincipalPerformanceChart: React.FC<{
                 transform: scale(1);
               }
             }
-            .chart-line-trace {
-              stroke-dasharray: 1000;
-              stroke-dashoffset: 1000;
-              animation: traceLine 1.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+            .chart-line-sweep {
+              animation: sweepLineClip 1.45s cubic-bezier(0.22, 1, 0.36, 1) both;
             }
             .chart-area-reveal {
               opacity: 0;
@@ -221,11 +219,10 @@ const InteractivePrincipalPerformanceChart: React.FC<{
               animation: popMarker 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
             }
             @media (prefers-reduced-motion: reduce) {
-              .chart-line-trace,
+              .chart-line-sweep,
               .chart-area-reveal,
               .chart-marker-pop {
                 animation: none !important;
-                stroke-dashoffset: 0 !important;
                 opacity: 1 !important;
                 transform: none !important;
               }
@@ -355,33 +352,41 @@ const InteractivePrincipalPerformanceChart: React.FC<{
             );
             return (
               <>
-                {segments.map((seg, segIdx) => (
-                  <g key={`principal-seg-${segIdx}`}>
-                    <path d={seg.areaD} fill={seg.color} fillOpacity="0.09" className="chart-area-reveal" />
-                    <path
-                      pathLength={1000}
-                      d={seg.d}
-                      fill="none"
-                      stroke={seg.color}
-                      strokeWidth="5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      opacity="0.22"
-                      filter="url(#principalChartGlow)"
-                      className="chart-line-trace"
-                    />
-                    <path
-                      pathLength={1000}
-                      d={seg.d}
-                      fill="none"
-                      stroke={seg.color}
-                      strokeWidth="2.75"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className="chart-line-trace"
-                    />
-                  </g>
-                ))}
+                <clipPath id="principal-home-line-clip">
+                  <rect
+                    x={paddingLeft - 12}
+                    y={paddingTop - 20}
+                    width={chartW + 24}
+                    height={chartH + 40}
+                    className="chart-line-sweep"
+                    style={{ transformOrigin: `${paddingLeft - 12}px 0px` }}
+                  />
+                </clipPath>
+                <g clipPath="url(#principal-home-line-clip)">
+                  {segments.map((seg, segIdx) => (
+                    <g key={`principal-seg-${segIdx}`}>
+                      <path d={seg.areaD} fill={seg.color} fillOpacity="0.09" className="chart-area-reveal" />
+                      <path
+                        d={seg.d}
+                        fill="none"
+                        stroke={seg.color}
+                        strokeWidth="5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        opacity="0.22"
+                        filter="url(#principalChartGlow)"
+                      />
+                      <path
+                        d={seg.d}
+                        fill="none"
+                        stroke={seg.color}
+                        strokeWidth="2.75"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </g>
+                  ))}
+                </g>
 
                 {/* Animated data point markers */}
                 {validPoints.map((p, idx) => {

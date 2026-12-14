@@ -9,6 +9,41 @@ import {
   ImageRun,
 } from 'docx';
 import { extractLastNameAndFirstName } from './studentFormatters';
+import aralertLogoUrl from '../assets/ARALert_Logo_LIGHT.png';
+
+const loadImageElement = (src: string): Promise<HTMLImageElement | null> =>
+  new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+
+const loadAssetAsDataUrl = async (src: string): Promise<string | null> => {
+  try {
+    const response = await fetch(src);
+    const blob = await response.blob();
+    return await new Promise<string | null>((resolve) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return null;
+  }
+};
+
+const loadAssetAsBytes = async (src: string): Promise<Uint8Array | null> => {
+  try {
+    const response = await fetch(src);
+    const buffer = await response.arrayBuffer();
+    return new Uint8Array(buffer);
+  } catch {
+    return null;
+  }
+};
 
 export interface StudentQrData {
   id: string;
@@ -117,22 +152,27 @@ export interface InstructionGuideItem {
   mb: string;
 }
 
+export const PIN_HELPER_GUIDE: InstructionGuideItem = {
+  mb: 'Gamiton ini na 6-digit PIN kun may problema sa pag-scan san QR code.',
+  en: 'Use this 6-digit PIN if there are problems scanning the QR code.',
+};
+
 export const INSTRUCTION_GUIDES: InstructionGuideItem[] = [
   {
-    en: '• This QR code and manual code is unique to each student.',
-    mb: 'Ini po na QR code kag Manual Code kay unique para sa kada estudyante.',
+    mb: '• Ini po na QR code kag 6-digit PIN kay unique para sa kada estudyante.',
+    en: 'This QR code and 6-digit PIN is unique to each student.',
   },
   {
-    en: '• Students can present this QR code on their phone or bring a printed copy to class.',
-    mb: 'Pwede ini na QR code ipresent san kada estudyante gamit an inda phone o pwede man magdara san printed na copy.',
+    mb: '• Pwede ini na QR code ipresent san kada estudyante gamit an inda phone o pwede man magdara san printed na copy.',
+    en: 'Students can show this QR code on their phone or bring a printed copy to class.',
   },
   {
-    en: '• The tutor scans this QR code using their ARALert tutor scanner during active session hours.',
-    mb: 'An tutor an magascan sani na QR code gamit an ina scanner sa ARALert kada session.',
+    mb: '• An tutor an maga-scan sani na QR code gamit an scanner sa ARALert kada session.',
+    en: 'Your tutor scans this QR code using the ARALert scanner during class sessions.',
   },
   {
-    en: '• In case of lost paper copy, reach out to your assigned ARAL tutor to help you reprint a copy of your QR code. The student can also reprint their own QR code in their personal ARALert account by logging in using their LRN.',
-    mb: 'Kun mangyari man na mawara an printed copy, magtugon sa iyo ARAL tutor para mabuligan kamo magprint utro san iyo QR code. Pwede man pod an estudyante magprint san inda sadiri na QR code na makikita sa inda ARALert account matapos mag-log in gamit an inda LRN.',
+    mb: '• Kun mangyari man na mawara an printed copy, magtugon sa iyo ARAL tutor para mabuligan kamo magprint utro san iyo QR code. Pwede man pod an estudyante magprint san inda sadiri na QR code sa inda ARALert account matapos mag-log in gamit an inda LRN.',
+    en: 'If you lose your printed copy, ask your ARAL tutor to help reprint it, or log in to your ARALert account using your LRN to print a new copy.',
   },
 ];
 
@@ -169,19 +209,34 @@ export const exportStudentQrToJpeg = async (
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  // Pure white card background (ink-saving)
+  // Pure white card background
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, cardWidth, cardHeight);
 
-  // Top Header (no color container)
-  ctx.fillStyle = '#000000';
+  // Top Header with Blue ARALert Book Logo + Blue Brand Name
+  const logoImage = await loadImageElement(aralertLogoUrl);
   ctx.font = "bold 34px 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif";
-  ctx.textAlign = 'center';
-  ctx.fillText('ARALert', cardWidth / 2, 58);
+  const brandText = 'ARALert';
+  const brandTextWidth = ctx.measureText(brandText).width;
+  const logoSize = 38;
+  const logoGap = 10;
+  if (logoImage) {
+    const totalHeaderWidth = logoSize + logoGap + brandTextWidth;
+    const startX = (cardWidth - totalHeaderWidth) / 2;
+    ctx.drawImage(logoImage, startX, 27, logoSize, logoSize);
+    ctx.fillStyle = '#0052B7';
+    ctx.textAlign = 'left';
+    ctx.fillText(brandText, startX + logoSize + logoGap, 58);
+  } else {
+    ctx.fillStyle = '#0052B7';
+    ctx.textAlign = 'center';
+    ctx.fillText(brandText, cardWidth / 2, 58);
+  }
 
+  ctx.textAlign = 'center';
   ctx.font = "600 17px 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif";
   ctx.fillStyle = '#111111';
-  ctx.fillText('Palanas National Agricultural High School • ARAL Program', cardWidth / 2, 92);
+  ctx.fillText('Palanas National Agriculture High School • ARAL Program', cardWidth / 2, 92);
 
   // Thin clean divider
   ctx.strokeStyle = '#E2E8F0';
@@ -198,15 +253,15 @@ export const exportStudentQrToJpeg = async (
     qrImage.onload = resolve;
   });
 
-  const qrBoxSize = 360;
+  const qrBoxSize = 350;
   const qrBoxX = (cardWidth - qrBoxSize) / 2;
-  const qrBoxY = 135;
+  const qrBoxY = 132;
 
   ctx.strokeStyle = '#000000';
   ctx.lineWidth = 1.5;
   ctx.strokeRect(qrBoxX, qrBoxY, qrBoxSize, qrBoxSize);
 
-  const qrDrawSize = 330;
+  const qrDrawSize = 320;
   const qrDrawX = (cardWidth - qrDrawSize) / 2;
   const qrDrawY = qrBoxY + (qrBoxSize - qrDrawSize) / 2;
   ctx.drawImage(qrImage, qrDrawX, qrDrawY, qrDrawSize, qrDrawSize);
@@ -215,36 +270,42 @@ export const exportStudentQrToJpeg = async (
   ctx.fillStyle = '#000000';
   ctx.font = "bold 28px 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif";
   ctx.textAlign = 'center';
-  ctx.fillText(studentName.toUpperCase(), cardWidth / 2, qrBoxY + qrBoxSize + 46);
+  ctx.fillText(studentName.toUpperCase(), cardWidth / 2, qrBoxY + qrBoxSize + 44);
 
-  // [small gap] + MANUAL ATTENDANCE CODE:
-  const manualLabelY = qrBoxY + qrBoxSize + 84;
-  ctx.font = "bold 17px 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif";
-  ctx.fillStyle = '#000000';
-  ctx.fillText('MANUAL ATTENDANCE CODE:', cardWidth / 2, manualLabelY);
+  // UNIQUE STUDENT PIN (6-DIGIT CODE):
+  const manualLabelY = qrBoxY + qrBoxSize + 80;
+  ctx.font = "bold 16px 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.fillStyle = '#111111';
+  ctx.fillText('UNIQUE STUDENT PIN (6-DIGIT CODE):', cardWidth / 2, manualLabelY);
 
-  // [MANUAL ATTENDANCE CODE]
+  // [6-DIGIT PIN] highlighted in Red
   const manualCode = getStudentManualCode(student.id);
-  const badgeWidth = 180;
-  const badgeHeight = 42;
+  const badgeWidth = 190;
+  const badgeHeight = 44;
   const badgeX = (cardWidth - badgeWidth) / 2;
   const badgeY = manualLabelY + 10;
 
-  ctx.strokeStyle = '#000000';
+  ctx.fillStyle = '#FEF2F2';
+  ctx.fillRect(badgeX, badgeY, badgeWidth, badgeHeight);
+  ctx.strokeStyle = '#DC2626';
   ctx.lineWidth = 2;
   ctx.strokeRect(badgeX, badgeY, badgeWidth, badgeHeight);
 
-  ctx.font = 'bold 24px "Poppins", "Courier New", monospace';
-  ctx.fillStyle = '#000000';
-  ctx.fillText(manualCode, cardWidth / 2, badgeY + 29);
+  ctx.font = 'bold 26px "Poppins", "Courier New", monospace';
+  ctx.fillStyle = '#DC2626';
+  ctx.fillText(manualCode, cardWidth / 2, badgeY + 31);
 
-  // Helper instruction text
-  ctx.font = "500 13.5px 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif";
-  ctx.fillStyle = '#374151';
-  ctx.fillText('Use this 6-digit code if there are problems scanning the QR code.', cardWidth / 2, badgeY + badgeHeight + 25);
+  // Helper instruction text (Bold Minasbate primary, smaller English below)
+  ctx.font = "bold 13px 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.fillStyle = '#111111';
+  ctx.fillText(PIN_HELPER_GUIDE.mb, cardWidth / 2, badgeY + badgeHeight + 23);
 
-  // Bottom Section: INSTRUCTIONS & GUIDELINES (no colored container)
-  const bottomY = badgeY + badgeHeight + 48;
+  ctx.font = "500 11.5px 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.fillStyle = '#4B5563';
+  ctx.fillText(PIN_HELPER_GUIDE.en, cardWidth / 2, badgeY + badgeHeight + 40);
+
+  // Bottom Section: INSTRUCTIONS & GUIDELINES
+  const bottomY = badgeY + badgeHeight + 58;
   ctx.strokeStyle = '#E2E8F0';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
@@ -253,19 +314,19 @@ export const exportStudentQrToJpeg = async (
   ctx.stroke();
 
   ctx.fillStyle = '#000000';
-  ctx.font = "bold 17px 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.font = "bold 16.5px 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif";
   ctx.textAlign = 'left';
-  ctx.fillText('INSTRUCTIONS & GUIDELINES', 50, bottomY + 30);
+  ctx.fillText('INSTRUCTIONS & GUIDELINES', 50, bottomY + 28);
 
-  let curY = bottomY + 60;
+  let curY = bottomY + 56;
   for (const guide of INSTRUCTION_GUIDES) {
-    ctx.font = "600 13.5px 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif";
+    ctx.font = "bold 13.5px 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif";
     ctx.fillStyle = '#000000';
-    curY = wrapCanvasText(ctx, guide.en, 50, curY, cardWidth - 100, 21) + 2;
+    curY = wrapCanvasText(ctx, guide.mb, 50, curY, cardWidth - 100, 20) + 2;
 
-    ctx.font = "italic 13px 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif";
-    ctx.fillStyle = '#374151';
-    curY = wrapCanvasText(ctx, guide.mb, 66, curY, cardWidth - 116, 20) + 10;
+    ctx.font = "500 11.5px 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif";
+    ctx.fillStyle = '#4B5563';
+    curY = wrapCanvasText(ctx, guide.en, 66, curY, cardWidth - 116, 17) + 10;
   }
 
   // Trigger download as JPEG
@@ -300,24 +361,36 @@ export const exportStudentQrToPdf = async (
   });
 
   const pageWidth = pdf.internal.pageSize.getWidth();
+  const logoDataUrl = await loadAssetAsDataUrl(aralertLogoUrl);
 
-  // Top Header (no colored container)
-  pdf.setTextColor(0, 0, 0);
+  // Top Header with Blue ARALert Book Logo + Blue Brand Name
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(20);
-  pdf.text('ARALert', pageWidth / 2, 20, { align: 'center' });
+  pdf.setTextColor(0, 82, 183);
+  const titleText = 'ARALert';
+  const titleW = pdf.getTextWidth(titleText);
+  const logoMm = 9;
+  const logoGapMm = 2.5;
+  if (logoDataUrl) {
+    const startX = (pageWidth - (logoMm + logoGapMm + titleW)) / 2;
+    pdf.addImage(logoDataUrl, 'PNG', startX, 12.5, logoMm, logoMm);
+    pdf.text(titleText, startX + logoMm + logoGapMm, 19.5, { align: 'left' });
+  } else {
+    pdf.text(titleText, pageWidth / 2, 19.5, { align: 'center' });
+  }
 
+  pdf.setTextColor(17, 17, 17);
   pdf.setFontSize(10.5);
-  pdf.text('Palanas National Agricultural High School • ARAL Program', pageWidth / 2, 27, { align: 'center' });
+  pdf.text('Palanas National Agriculture High School • ARAL Program', pageWidth / 2, 27, { align: 'center' });
 
   pdf.setDrawColor(226, 232, 240);
   pdf.setLineWidth(0.3);
-  pdf.line(20, 32, pageWidth - 20, 32);
+  pdf.line(20, 31.5, pageWidth - 20, 31.5);
 
   // Center QR Box
-  const qrSizeMm = 75;
+  const qrSizeMm = 72;
   const qrX = (pageWidth - qrSizeMm) / 2;
-  const qrY = 40;
+  const qrY = 38;
 
   pdf.setDrawColor(0, 0, 0);
   pdf.setLineWidth(0.4);
@@ -328,37 +401,45 @@ export const exportStudentQrToPdf = async (
   // LASTNAME, FIRSTNAME M.I.
   pdf.setTextColor(0, 0, 0);
   pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(16);
-  pdf.text(studentName.toUpperCase(), pageWidth / 2, qrY + qrSizeMm + 14, { align: 'center' });
+  pdf.setFontSize(15.5);
+  pdf.text(studentName.toUpperCase(), pageWidth / 2, qrY + qrSizeMm + 13, { align: 'center' });
 
-  // [small gap] + MANUAL ATTENDANCE CODE:
-  const manualLabelY = qrY + qrSizeMm + 24;
+  // UNIQUE STUDENT PIN (6-DIGIT CODE):
+  const manualLabelY = qrY + qrSizeMm + 22;
   pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(10.5);
-  pdf.text('MANUAL ATTENDANCE CODE:', pageWidth / 2, manualLabelY, { align: 'center' });
+  pdf.setFontSize(10);
+  pdf.setTextColor(17, 17, 17);
+  pdf.text('UNIQUE STUDENT PIN (6-DIGIT CODE):', pageWidth / 2, manualLabelY, { align: 'center' });
 
-  // [MANUAL ATTENDANCE CODE] box
-  const badgeW = 44;
-  const badgeH = 9;
+  // [6-DIGIT PIN] box highlighted in Red
+  const badgeW = 46;
+  const badgeH = 9.5;
   const badgeX = (pageWidth - badgeW) / 2;
-  const badgeY = manualLabelY + 3;
+  const badgeY = manualLabelY + 2.8;
 
-  pdf.setDrawColor(0, 0, 0);
+  pdf.setFillColor(254, 242, 242);
+  pdf.setDrawColor(220, 38, 38);
   pdf.setLineWidth(0.5);
-  pdf.rect(badgeX, badgeY, badgeW, badgeH, 'S');
+  pdf.rect(badgeX, badgeY, badgeW, badgeH, 'FD');
 
   pdf.setFont('courier', 'bold');
-  pdf.setFontSize(13);
-  pdf.text(manualCode, pageWidth / 2, badgeY + 6.5, { align: 'center' });
+  pdf.setFontSize(14);
+  pdf.setTextColor(220, 38, 38);
+  pdf.text(manualCode, pageWidth / 2, badgeY + 6.8, { align: 'center' });
 
-  // Helper text
+  // Helper text (Bold Minasbate primary, smaller English below)
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(8.2);
+  pdf.setTextColor(17, 17, 17);
+  pdf.text(PIN_HELPER_GUIDE.mb, pageWidth / 2, badgeY + badgeH + 5.5, { align: 'center' });
+
   pdf.setFont('helvetica', 'normal');
-  pdf.setFontSize(8.5);
-  pdf.setTextColor(60, 60, 60);
-  pdf.text('Use this 6-digit code if there are problems scanning the QR code.', pageWidth / 2, badgeY + badgeH + 6, { align: 'center' });
+  pdf.setFontSize(7.2);
+  pdf.setTextColor(75, 85, 99);
+  pdf.text(PIN_HELPER_GUIDE.en, pageWidth / 2, badgeY + badgeH + 9.5, { align: 'center' });
 
-  // Bottom Section: INSTRUCTIONS & GUIDELINES (no colored container)
-  const bottomY = badgeY + badgeH + 11.5;
+  // Bottom Section: INSTRUCTIONS & GUIDELINES
+  const bottomY = badgeY + badgeH + 14;
   pdf.setDrawColor(226, 232, 240);
   pdf.setLineWidth(0.3);
   pdf.line(20, bottomY, pageWidth - 20, bottomY);
@@ -366,24 +447,24 @@ export const exportStudentQrToPdf = async (
   pdf.setTextColor(0, 0, 0);
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(10);
-  pdf.text('INSTRUCTIONS & GUIDELINES', 20, bottomY + 7);
+  pdf.text('INSTRUCTIONS & GUIDELINES', 20, bottomY + 6.8);
 
   const maxWidth = pageWidth - 40;
-  let bY = bottomY + 13.5;
+  let bY = bottomY + 13;
   for (const guide of INSTRUCTION_GUIDES) {
     pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(8);
+    pdf.setFontSize(8.2);
     pdf.setTextColor(0, 0, 0);
-    const enLines = pdf.splitTextToSize(guide.en, maxWidth);
-    pdf.text(enLines, 20, bY);
-    bY += enLines.length * 4.0 + 1.2;
+    const mbLines = pdf.splitTextToSize(guide.mb, maxWidth);
+    pdf.text(mbLines, 20, bY);
+    bY += mbLines.length * 3.9 + 1.0;
 
-    pdf.setFont('helvetica', 'italic');
-    pdf.setFontSize(7.5);
-    pdf.setTextColor(55, 65, 81);
-    const mbLines = pdf.splitTextToSize(guide.mb, maxWidth - 4);
-    pdf.text(mbLines, 24, bY);
-    bY += mbLines.length * 3.8 + 2.8;
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(7.1);
+    pdf.setTextColor(75, 85, 99);
+    const enLines = pdf.splitTextToSize(guide.en, maxWidth - 4);
+    pdf.text(enLines, 24, bY);
+    bY += enLines.length * 3.5 + 2.6;
   }
 
   const safeFilename = `Student_QR_Code_${studentName.replace(/[^a-zA-Z0-9]+/g, '_')}.pdf`;
@@ -398,7 +479,10 @@ export const exportStudentQrToDocx = async (
   paperSize: 'letter' | 'a4' | 'folio' = 'a4'
 ): Promise<void> => {
   const studentName = getStudentDisplayName(student);
-  const qrDataUrl = await generateStudentQrDataUrl(student.id, 500);
+  const [qrDataUrl, logoBytes] = await Promise.all([
+    generateStudentQrDataUrl(student.id, 500),
+    loadAssetAsBytes(aralertLogoUrl),
+  ]);
 
   // Convert base64 data url to Uint8Array for docx ImageRun
   const base64Data = qrDataUrl.split(',')[1];
@@ -429,16 +513,29 @@ export const exportStudentQrToDocx = async (
           },
         },
         children: [
-          // Top Header (no colored container table)
+          // Top Header with Blue ARALert Book Logo + Blue Brand Name
           new Paragraph({
             alignment: AlignmentType.CENTER,
             spacing: { before: 80, after: 40 },
             children: [
+              ...(logoBytes
+                ? [
+                    new ImageRun({
+                      data: logoBytes,
+                      transformation: {
+                        width: 26,
+                        height: 26,
+                      },
+                      type: 'png',
+                    }),
+                    new TextRun({ text: '  ', size: 34 }),
+                  ]
+                : []),
               new TextRun({
                 text: 'ARALert',
                 bold: true,
                 size: 34,
-                color: '000000',
+                color: '0052B7',
                 font: 'Poppins',
               }),
             ],
@@ -449,7 +546,7 @@ export const exportStudentQrToDocx = async (
             spacing: { after: 140 },
             children: [
               new TextRun({
-                text: 'Palanas National Agricultural High School • ARAL Program',
+                text: 'Palanas National Agriculture High School • ARAL Program',
                 bold: true,
                 size: 20,
                 color: '111111',
@@ -489,51 +586,65 @@ export const exportStudentQrToDocx = async (
             ],
           }),
 
-          // [small gap] + MANUAL ATTENDANCE CODE:
+          // UNIQUE STUDENT PIN (6-DIGIT CODE):
           new Paragraph({
             alignment: AlignmentType.CENTER,
             spacing: { before: 60, after: 40 },
             children: [
               new TextRun({
-                text: 'MANUAL ATTENDANCE CODE:',
+                text: 'UNIQUE STUDENT PIN (6-DIGIT CODE):',
                 bold: true,
                 size: 19,
-                color: '000000',
+                color: '111111',
                 font: 'Poppins',
               }),
             ],
           }),
 
-          // [MANUAL ATTENDANCE CODE]
+          // [6-DIGIT PIN] highlighted in Red
           new Paragraph({
             alignment: AlignmentType.CENTER,
-            spacing: { after: 50 },
+            spacing: { after: 45 },
             children: [
               new TextRun({
                 text: getStudentManualCode(student.id),
                 bold: true,
-                size: 26,
-                color: '000000',
+                size: 28,
+                color: 'DC2626',
                 font: 'Poppins',
               }),
             ],
           }),
 
-          // Use this 6-digit code if there are problems scanning the QR code.
+          // Helper text (Bold Minasbate primary, smaller English below)
           new Paragraph({
             alignment: AlignmentType.CENTER,
-            spacing: { after: 180 },
+            spacing: { after: 20 },
             children: [
               new TextRun({
-                text: 'Use this 6-digit code if there are problems scanning the QR code.',
+                text: PIN_HELPER_GUIDE.mb,
+                bold: true,
                 size: 17,
-                color: '444444',
+                color: '111111',
                 font: 'Poppins',
               }),
             ],
           }),
 
-          // Bottom Section: INSTRUCTIONS & GUIDELINES (no colored container)
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            spacing: { after: 160 },
+            children: [
+              new TextRun({
+                text: PIN_HELPER_GUIDE.en,
+                size: 15,
+                color: '4B5563',
+                font: 'Poppins',
+              }),
+            ],
+          }),
+
+          // Bottom Section: INSTRUCTIONS & GUIDELINES
           new Paragraph({
             alignment: AlignmentType.LEFT,
             spacing: { before: 120, after: 60 },
@@ -553,7 +664,7 @@ export const exportStudentQrToDocx = async (
               spacing: { before: 35, after: 8 },
               children: [
                 new TextRun({
-                  text: guide.en,
+                  text: guide.mb,
                   bold: true,
                   size: 17,
                   color: '000000',
@@ -566,10 +677,9 @@ export const exportStudentQrToDocx = async (
               indent: { left: 240 },
               children: [
                 new TextRun({
-                  text: guide.mb,
-                  italics: true,
-                  size: 16,
-                  color: '374151',
+                  text: guide.en,
+                  size: 15,
+                  color: '4B5563',
                   font: 'Poppins',
                 }),
               ],

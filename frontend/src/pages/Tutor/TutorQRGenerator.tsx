@@ -3221,28 +3221,34 @@ export const TutorQRGenerator: React.FC<TutorQRGeneratorProps> = ({ pageMode }) 
                                 )}
                               </td>
                               <td className="px-2 py-1 text-center whitespace-nowrap">
-                                <div className="inline-flex rounded-md border border-gray-200 dark:border-neutral-800 p-0.5 bg-gray-50 dark:bg-[#161616]">
+                                <div className="inline-flex items-center gap-0.5 rounded-full border border-gray-200 dark:border-neutral-800 p-0.5 bg-gray-50 dark:bg-[#161616]">
                                   <button
                                     type="button"
                                     onClick={() => setManualStatus((prev) => ({ ...prev, [student.id]: 'present' }))}
-                                    className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${
+                                    aria-label={`Mark ${student.full_name} Present`}
+                                    aria-pressed={currentStatus === 'present'}
+                                    title="Present"
+                                    className={`inline-flex h-6 w-8 items-center justify-center rounded-full transition-all cursor-pointer ${
                                       currentStatus === 'present'
                                         ? 'bg-emerald-600 text-white shadow-xs'
-                                        : 'text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white'
+                                        : 'text-emerald-600/70 dark:text-emerald-400/70 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 hover:text-emerald-700'
                                     }`}
                                   >
-                                    Present
+                                    <Check className="h-3.5 w-3.5 stroke-[2.75]" />
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => setManualStatus((prev) => ({ ...prev, [student.id]: 'absent' }))}
-                                    className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${
+                                    aria-label={`Mark ${student.full_name} Absent`}
+                                    aria-pressed={currentStatus === 'absent'}
+                                    title="Absent"
+                                    className={`inline-flex h-6 w-8 items-center justify-center rounded-full transition-all cursor-pointer ${
                                       currentStatus === 'absent'
                                         ? 'bg-rose-600 text-white shadow-xs'
-                                        : 'text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white'
+                                        : 'text-rose-600/70 dark:text-rose-400/70 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-700'
                                     }`}
                                   >
-                                    Absent
+                                    <X className="h-3.5 w-3.5 stroke-[2.75]" />
                                   </button>
                                 </div>
                               </td>
@@ -3350,28 +3356,34 @@ export const TutorQRGenerator: React.FC<TutorQRGeneratorProps> = ({ pageMode }) 
                                   )}
                                 </td>
                                 <td className="px-1.5 py-2 text-center border-b border-gray-100 dark:border-[#1A1A1A]">
-                                  <div className="inline-flex rounded-lg border border-gray-200 dark:border-neutral-800 p-0.5 bg-gray-50 dark:bg-[#161616]">
+                                  <div className="inline-flex items-center gap-0.5 rounded-full border border-gray-200 dark:border-neutral-800 p-0.5 bg-gray-50 dark:bg-[#161616]">
                                     <button
                                       type="button"
                                       onClick={() => setManualStatus((prev) => ({ ...prev, [student.id]: 'present' }))}
-                                      className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
+                                      aria-label={`Mark ${student.full_name} Present`}
+                                      aria-pressed={currentStatus === 'present'}
+                                      title="Present"
+                                      className={`inline-flex h-7 w-9 items-center justify-center rounded-full transition-all cursor-pointer ${
                                         currentStatus === 'present'
                                           ? 'bg-emerald-600 text-white shadow-xs'
-                                          : 'text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white'
+                                          : 'text-emerald-600/70 dark:text-emerald-400/70 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 hover:text-emerald-700'
                                       }`}
                                     >
-                                      Present
+                                      <Check className="h-4 w-4 stroke-[2.75]" />
                                     </button>
                                     <button
                                       type="button"
                                       onClick={() => setManualStatus((prev) => ({ ...prev, [student.id]: 'absent' }))}
-                                      className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
+                                      aria-label={`Mark ${student.full_name} Absent`}
+                                      aria-pressed={currentStatus === 'absent'}
+                                      title="Absent"
+                                      className={`inline-flex h-7 w-9 items-center justify-center rounded-full transition-all cursor-pointer ${
                                         currentStatus === 'absent'
                                           ? 'bg-rose-600 text-white shadow-xs'
-                                          : 'text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white'
+                                          : 'text-rose-600/70 dark:text-rose-400/70 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-700'
                                       }`}
                                     >
-                                      Absent
+                                      <X className="h-4 w-4 stroke-[2.75]" />
                                     </button>
                                   </div>
                                 </td>

@@ -628,11 +628,15 @@ const ScoreEntryTable: React.FC<ScoreEntryTableProps> = ({
                       <input
                         type="text"
                         inputMode="numeric"
-                        value={editStatus === 'Not' ? '-' : editScore}
-                        disabled={editStatus === 'Not'}
+                        value={editScore}
+                        placeholder="Blank = Not Taken"
                         onKeyDown={blockSymbolKeys}
-                        onChange={(event) => setEditScore(sanitizeScoreInput(event.target.value, Number(grade.total_score)))}
-                        className={`w-16 rounded-md border border-gray-200 dark:border-[#222222] bg-white dark:bg-[#161616] px-1.5 py-0.5 text-[10.5px] font-bold text-right tabular-nums outline-none focus:border-[var(--brand)] ${editStatus === 'Not' ? 'bg-gray-100 dark:bg-[#1A1A1A] text-gray-400 dark:text-slate-500 cursor-not-allowed opacity-75 text-center' : ''}`}
+                        onChange={(event) => {
+                          const sanitized = sanitizeScoreInput(event.target.value, Number(grade.total_score));
+                          setEditScore(sanitized);
+                          setEditStatus(sanitized === '' ? 'Not' : 'Taken');
+                        }}
+                        className="w-24 rounded-md border border-gray-200 dark:border-[#222222] bg-white dark:bg-[#161616] px-1.5 py-0.5 text-[10.5px] font-bold text-right tabular-nums outline-none placeholder:text-[9px] placeholder:font-normal placeholder:text-gray-400 focus:border-[var(--brand)]"
                       />
                     ) : isNotTaken ? (
                       <span className="font-mono font-bold text-gray-400 dark:text-slate-500">-</span>
@@ -645,39 +649,36 @@ const ScoreEntryTable: React.FC<ScoreEntryTableProps> = ({
                     )}
                   </td>
                   <td className="px-2 py-1 text-left whitespace-nowrap">
-                    <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide whitespace-nowrap ${
-                      !isNotTaken && scorePercentage >= 70
-                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300'
-                        : 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300'
-                    }`}>
-                      {!isNotTaken && scorePercentage >= 70 ? 'Passed' : 'Failed'}
-                    </span>
+                    {(() => {
+                      const effectiveNotTaken = isEditing ? editScore === '' : isNotTaken;
+                      const effectivePct = isEditing
+                        ? (editScore !== '' && validTotal > 0 ? (Number(editScore) / validTotal) * 100 : 0)
+                        : scorePercentage;
+                      const effectivePassed = !effectiveNotTaken && effectivePct >= 70;
+                      return (
+                        <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide whitespace-nowrap ${
+                          effectivePassed
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300'
+                            : 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300'
+                        }`}>
+                          {effectivePassed ? 'Passed' : 'Failed'}
+                        </span>
+                      );
+                    })()}
                   </td>
                   <td className="px-2 py-1 text-left whitespace-nowrap">
-                    {isEditing ? (
-                      <select
-                        value={editStatus}
-                        onChange={(event) => {
-                          const val = event.target.value as 'Taken' | 'Not';
-                          setEditStatus(val);
-                          if (val === 'Not') {
-                            setEditScore(0);
-                          }
-                        }}
-                        className="rounded-md border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-1.5 py-0.5 text-[10.5px] font-semibold text-gray-700 dark:text-slate-200 outline-none focus:border-[var(--brand)] cursor-pointer"
-                      >
-                        <option value="Taken">Taken</option>
-                        <option value="Not">Not Taken</option>
-                      </select>
-                    ) : (
-                      <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide whitespace-nowrap ${
-                        isNotTaken
-                          ? 'bg-rose-50 text-rose-700 border-rose-200 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300'
-                          : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300'
-                      }`}>
-                        {isNotTaken ? 'Not Taken' : 'Taken'}
-                      </span>
-                    )}
+                    {(() => {
+                      const effectiveNotTaken = isEditing ? editScore === '' : isNotTaken;
+                      return (
+                        <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide whitespace-nowrap ${
+                          effectiveNotTaken
+                            ? 'bg-rose-50 text-rose-700 border-rose-200 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300'
+                            : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300'
+                        }`}>
+                          {effectiveNotTaken ? 'Not Taken' : 'Taken'}
+                        </span>
+                      );
+                    })()}
                   </td>
                   <td className="px-2 py-1 text-gray-600 dark:text-slate-300 whitespace-nowrap">
                     <span
@@ -785,13 +786,15 @@ const ScoreEntryTable: React.FC<ScoreEntryTableProps> = ({
                       <input
                         type="text"
                         inputMode="numeric"
-                        value={editStatus === 'Not' ? '-' : editScore}
-                        disabled={editStatus === 'Not'}
+                        value={editScore}
+                        placeholder="Blank = Not"
                         onKeyDown={blockSymbolKeys}
-                        onChange={(event) => setEditScore(sanitizeScoreInput(event.target.value, Number(grade.total_score)))}
-                        className={`w-16 h-7.5 rounded-md border border-gray-200 dark:border-[#222222] bg-white dark:bg-[#161616] px-1 text-right tabular-nums text-xs font-bold text-gray-900 dark:text-slate-100 outline-none focus:border-[var(--brand)] ${
-                          editStatus === 'Not' ? 'bg-gray-100 dark:bg-[#1A1A1A] text-gray-400 dark:text-slate-500 opacity-75 text-center' : ''
-                        }`}
+                        onChange={(event) => {
+                          const sanitized = sanitizeScoreInput(event.target.value, Number(grade.total_score));
+                          setEditScore(sanitized);
+                          setEditStatus(sanitized === '' ? 'Not' : 'Taken');
+                        }}
+                        className="w-20 h-7.5 rounded-md border border-gray-200 dark:border-[#222222] bg-white dark:bg-[#161616] px-1.5 text-right tabular-nums text-xs font-bold text-gray-900 dark:text-slate-100 outline-none placeholder:text-[9px] placeholder:font-normal placeholder:text-gray-400 focus:border-[var(--brand)]"
                       />
                     ) : isNotTaken ? (
                       <span className="font-mono font-bold text-xs text-gray-400 dark:text-slate-500">-</span>
@@ -808,41 +811,40 @@ const ScoreEntryTable: React.FC<ScoreEntryTableProps> = ({
                     )}
                   </td>
                   <td className="px-2 py-2 text-center border-b border-r border-gray-100 dark:border-[#1A1A1A]">
-                    <span
-                      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider whitespace-nowrap ${
-                        !isNotTaken && scorePercentage >= 70
-                          ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300'
-                          : 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300'
-                      }`}
-                    >
-                      {!isNotTaken && scorePercentage >= 70 ? 'Passed' : 'Failed'}
-                    </span>
+                    {(() => {
+                      const effectiveNotTaken = isEditing ? editScore === '' : isNotTaken;
+                      const effectivePct = isEditing
+                        ? (editScore !== '' && validTotal > 0 ? (Number(editScore) / validTotal) * 100 : 0)
+                        : scorePercentage;
+                      const effectivePassed = !effectiveNotTaken && effectivePct >= 70;
+                      return (
+                        <span
+                          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider whitespace-nowrap ${
+                            effectivePassed
+                              ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300'
+                              : 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300'
+                          }`}
+                        >
+                          {effectivePassed ? 'Passed' : 'Failed'}
+                        </span>
+                      );
+                    })()}
                   </td>
                   <td className="px-2 py-2 text-center border-b border-r border-gray-100 dark:border-[#1A1A1A]">
-                    {isEditing ? (
-                      <select
-                        value={editStatus}
-                        onChange={(event) => {
-                          const val = event.target.value as 'Taken' | 'Not';
-                          setEditStatus(val);
-                          if (val === 'Not') setEditScore(0);
-                        }}
-                        className="h-7.5 rounded-md border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-1 text-[11px] text-gray-700 dark:text-slate-200 outline-none focus:border-[var(--brand)] cursor-pointer"
-                      >
-                        <option value="Taken">Taken</option>
-                        <option value="Not">Not Taken</option>
-                      </select>
-                    ) : (
-                      <span
-                        className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider whitespace-nowrap ${
-                          isNotTaken
-                            ? 'bg-rose-50 text-rose-700 border-rose-200 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300'
-                            : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300'
-                        }`}
-                      >
-                        {isNotTaken ? 'Not Taken' : 'Taken'}
-                      </span>
-                    )}
+                    {(() => {
+                      const effectiveNotTaken = isEditing ? editScore === '' : isNotTaken;
+                      return (
+                        <span
+                          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider whitespace-nowrap ${
+                            effectiveNotTaken
+                              ? 'bg-rose-50 text-rose-700 border-rose-200 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300'
+                              : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300'
+                          }`}
+                        >
+                          {effectiveNotTaken ? 'Not Taken' : 'Taken'}
+                        </span>
+                      );
+                    })()}
                   </td>
                   <td className="px-2 py-2 text-gray-600 dark:text-slate-300 whitespace-nowrap text-xs border-b border-r border-gray-100 dark:border-[#1A1A1A]">
                     <span
@@ -1380,7 +1382,14 @@ export const TutorScores: React.FC<TutorScoresProps> = ({ pageMode }) => {
   const [entryScores, setEntryScores] = useState<Record<string, number | ''>>(() => {
     const draft = getStoredDraft(user?.id);
     const activeKind = draft?.entryKind ?? 'daily';
-    return draft?.draftsByKind?.[activeKind]?.entryScores ?? {};
+    const rawScores = { ...(draft?.draftsByKind?.[activeKind]?.entryScores ?? {}) };
+    const rawStatuses = draft?.draftsByKind?.[activeKind]?.entryStatus ?? {};
+    Object.keys(rawStatuses).forEach((sid) => {
+      if (rawStatuses[sid] === 'Not') {
+        rawScores[sid] = '';
+      }
+    });
+    return rawScores;
   });
   const [entryStatus, setEntryStatus] = useState<Record<string, 'Taken' | 'Not'>>(() => {
     const draft = getStoredDraft(user?.id);
@@ -1520,24 +1529,31 @@ export const TutorScores: React.FC<TutorScoresProps> = ({ pageMode }) => {
     const nextScores: Record<string, number | ''> = { ...(targetDraft?.entryScores || {}) };
     const nextStatus: Record<string, 'Taken' | 'Not'> = { ...(targetDraft?.entryStatus || {}) };
 
+    Object.keys(nextStatus).forEach((sid) => {
+      if (nextStatus[sid] === 'Not') {
+        nextScores[sid] = '';
+      }
+    });
+
     (students || []).forEach((student) => {
       if (nextScores[student.id] === undefined) {
         if (kind !== 'daily') {
           const existingGrade = periodGrades.find((g) => String(g.student) === String(student.id));
           if (existingGrade) {
-            nextScores[student.id] = existingGrade.remarks === 'Not Taken' ? 0 : existingGrade.score;
-            nextStatus[student.id] = existingGrade.remarks === 'Not Taken' ? 'Not' : 'Taken';
+            const isExistingNotTaken = existingGrade.remarks?.trim().toLowerCase() === 'not taken';
+            nextScores[student.id] = isExistingNotTaken ? '' : existingGrade.score;
+            nextStatus[student.id] = isExistingNotTaken ? 'Not' : 'Taken';
           } else {
             nextScores[student.id] = '';
-            nextStatus[student.id] = 'Taken';
+            nextStatus[student.id] = 'Not';
           }
         } else {
           nextScores[student.id] = '';
-          nextStatus[student.id] = 'Taken';
+          nextStatus[student.id] = 'Not';
         }
       }
       if (nextStatus[student.id] === undefined) {
-        nextStatus[student.id] = 'Taken';
+        nextStatus[student.id] = nextScores[student.id] === '' ? 'Not' : 'Taken';
       }
     });
 
@@ -1572,18 +1588,6 @@ export const TutorScores: React.FC<TutorScoresProps> = ({ pageMode }) => {
       return;
     }
 
-    if (hasMissingScores) {
-      setHasAttemptedSave(true);
-      setValidationToast({
-        type: 'warning',
-        title: 'Missing Student Scores',
-        message: `Some students marked as "Taken" in this class have no inputted scores (${missingScoreStudents.length} remaining). It remains untouched with no typed content. Please enter a score or mark as "Not Taken".`,
-      });
-      return;
-    }
-
-    setHasAttemptedSave(false);
-
     if (cohortStudents.length === 0) {
       setValidationToast({
         type: 'warning',
@@ -1593,6 +1597,22 @@ export const TutorScores: React.FC<TutorScoresProps> = ({ pageMode }) => {
       return;
     }
 
+    const enteredCount = cohortStudents.filter((student) => {
+      const raw = entryScores[student.id];
+      return raw !== '' && raw !== undefined && raw !== null && !Number.isNaN(Number(raw));
+    }).length;
+
+    if (enteredCount === 0) {
+      setHasAttemptedSave(true);
+      setValidationToast({
+        type: 'warning',
+        title: 'No Scores Entered',
+        message: 'Please enter a score for at least one student (enter 0 if scored zero; leave blank for Not Taken).',
+      });
+      return;
+    }
+
+    setHasAttemptedSave(false);
     setShowSaveConfirmation(true);
   };
 
@@ -1612,16 +1632,12 @@ export const TutorScores: React.FC<TutorScoresProps> = ({ pageMode }) => {
       return;
     }
 
-    if (hasMissingScores) {
-      setValidationToast({
-        type: 'warning',
-        title: 'Missing Student Scores',
-        message: `Cannot save: ${missingScoreStudents.length} student${missingScoreStudents.length > 1 ? 's' : ''} marked as "Taken" in this class ${missingScoreStudents.length > 1 ? 'have' : 'has'} no inputted scores.`,
-      });
-      return;
-    }
+    const enteredCount = (cohortStudents || []).filter((student) => {
+      const raw = entryScores[student.id];
+      return raw !== '' && raw !== undefined && raw !== null && !Number.isNaN(Number(raw));
+    }).length;
 
-    if (Object.values(entryScores).every((score) => score === '' || score === undefined || score === null) && Object.values(entryStatus).every((s) => s !== 'Not')) {
+    if (enteredCount === 0) {
       setValidationToast({
         type: 'warning',
         title: 'No Scores Entered',
@@ -1640,11 +1656,10 @@ export const TutorScores: React.FC<TutorScoresProps> = ({ pageMode }) => {
 
       (cohortStudents || []).forEach((student) => {
         const rawScore = entryScores[student.id];
-        const isNotTaken = entryStatus[student.id] === 'Not';
-        const hasScore = (rawScore !== '' && rawScore !== undefined && rawScore !== null) || isNotTaken;
-        if (!hasScore) return;
+        const hasValidScore = rawScore !== '' && rawScore !== undefined && rawScore !== null && !Number.isNaN(Number(rawScore));
+        const isNotTaken = !hasValidScore;
 
-        const numScore = isNotTaken ? 0 : Number(entryScores[student.id] || 0);
+        const numScore = isNotTaken ? 0 : Number(rawScore);
         const remarks = computeAssessmentRemark(numScore, activeTotal, isNotTaken);
         const currentSubject = currentCohortSubject;
         const subject = entryKind === 'daily' ? `${currentSubject} Intervention Activity` : levelEntry.subject;
@@ -1783,7 +1798,7 @@ export const TutorScores: React.FC<TutorScoresProps> = ({ pageMode }) => {
   const startEditingGrade = (grade: Grade) => {
     setEditingGradeId(grade.id);
     const isNotTaken = grade.remarks?.trim().toLowerCase() === 'not taken';
-    setEditScore(isNotTaken ? 0 : grade.score);
+    setEditScore(isNotTaken ? '' : grade.score);
     setEditStatus(isNotTaken ? 'Not' : 'Taken');
   };
 
@@ -1830,13 +1845,14 @@ export const TutorScores: React.FC<TutorScoresProps> = ({ pageMode }) => {
   }, [showEntryCalendarPopover]);
 
   const saveEditingGrade = async () => {
-    if (editingGradeId === null || (editScore === '' && editStatus !== 'Not')) return;
+    if (editingGradeId === null) return;
     setIsEditingGrade(true);
     try {
-      const finalScore = editStatus === 'Not' ? 0 : Number(editScore);
+      const isNotTakenEdit = editScore === '' || editScore === undefined || editScore === null;
+      const finalScore = isNotTakenEdit ? 0 : Number(editScore);
       const gradeObj = grades.find((grade) => grade.id === editingGradeId);
       const totalScoreVal = Number(gradeObj?.total_score) || 100;
-      const finalRemarks = computeAssessmentRemark(finalScore, totalScoreVal, editStatus === 'Not');
+      const finalRemarks = computeAssessmentRemark(finalScore, totalScoreVal, isNotTakenEdit);
 
       const payload: Partial<Grade> = {
         score: finalScore,
@@ -2453,7 +2469,6 @@ export const TutorScores: React.FC<TutorScoresProps> = ({ pageMode }) => {
                   type="button"
                   onClick={handleSaveScoresClick}
                   disabled={isSaving}
-                  title={hasMissingScores ? `Cannot save: ${missingScoreStudents.length} student(s) marked as Taken have no inputted scores.` : undefined}
                   className={`w-full sm:w-auto min-h-[38px] sm:min-h-0 sm:h-9 inline-flex items-center justify-center gap-2 rounded-md px-4 sm:px-5 py-2 text-xs font-bold text-white transition shadow-sm ${isSaving
                       ? 'bg-[var(--brand)] opacity-60 cursor-not-allowed'
                       : 'bg-[var(--brand)] hover:bg-[var(--brand-dark)] cursor-pointer'
@@ -2489,6 +2504,7 @@ export const TutorScores: React.FC<TutorScoresProps> = ({ pageMode }) => {
                     <h3 className="text-sm font-bold uppercase text-gray-900 dark:text-slate-100">Student Score List</h3>
                     <p className="mt-0.5 text-xs font-normal text-gray-500 dark:text-slate-400">
                       Enter scores for the <span className="font-bold text-gray-800 dark:text-slate-200">{cohortStudents.length}</span> assigned {cohortStudents.length === 1 ? 'student' : 'students'} of <span className="font-semibold text-gray-700 dark:text-slate-300">{`${selectedAralLevel.toUpperCase()} • ${selectedSubject.toUpperCase()} • ${selectedCohort}`}</span>
+                      <span className="ml-1.5 text-[11px] text-gray-400 dark:text-slate-500">(Leave blank = Not Taken; enter 0 for zero score)</span>
                     </p>
                   </div>
                   <label className="relative flex w-full sm:w-auto sm:min-w-56 items-center">
@@ -2533,19 +2549,14 @@ export const TutorScores: React.FC<TutorScoresProps> = ({ pageMode }) => {
                     </thead>
                     <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A]">
                       {sortedStudents.map((student) => {
-                        const status = entryStatus[student.id] || 'Taken';
-                        const isNotTaken = status === 'Not';
-                        const isTaken = status === 'Taken';
                         const rawScore = entryScores[student.id];
-                        const hasNoScore = isTaken && (rawScore === '' || rawScore === undefined || rawScore === null);
                         const activeTotal = Number(totalScore) || 0;
                         const hasValidScore = rawScore !== '' && rawScore !== undefined && rawScore !== null && !isNaN(Number(rawScore));
-                        const pct = isNotTaken
-                          ? null
-                          : (hasValidScore && activeTotal > 0
-                            ? Math.round((Number(rawScore) / activeTotal) * 100 * 10) / 10
-                            : null);
-                        const isPassingMilestone = entryKind !== 'daily' && !isNotTaken && pct !== null && !isNaN(pct) && pct >= PASSING_SCORE_PERCENTAGE;
+                        const isNotTaken = !hasValidScore;
+                        const pct = hasValidScore && activeTotal > 0
+                          ? Math.round((Number(rawScore) / activeTotal) * 100 * 10) / 10
+                          : null;
+                        const isPassingMilestone = entryKind !== 'daily' && hasValidScore && pct !== null && !isNaN(pct) && pct >= PASSING_SCORE_PERCENTAGE;
 
                         return (
                           <tr key={student.id} className="divide-x divide-gray-100 dark:divide-[#1A1A1A] odd:bg-white even:bg-slate-50/75 dark:odd:bg-[#0A0A0A] dark:even:bg-[#141414] transition-colors hover:bg-blue-50/40 dark:hover:bg-white/[0.04]">
@@ -2558,32 +2569,19 @@ export const TutorScores: React.FC<TutorScoresProps> = ({ pageMode }) => {
                               <input
                                 type="text"
                                 inputMode="numeric"
-                                value={isNotTaken ? '-' : (entryScores[student.id] ?? '')}
+                                value={entryScores[student.id] ?? ''}
                                 onKeyDown={blockSymbolKeys}
                                 onChange={(e) => {
                                   const sanitized = sanitizeScoreInput(e.target.value, activeTotal);
                                   setEntryScores((prev) => ({ ...prev, [student.id]: sanitized }));
+                                  setEntryStatus((prev) => ({ ...prev, [student.id]: sanitized === '' ? 'Not' : 'Taken' }));
                                 }}
                                 placeholder={`0–${activeTotal}`}
-                                disabled={isNotTaken}
-                                className={`w-full max-w-[96px] rounded-md border bg-white dark:bg-[#161616] px-2 py-1 text-[10.5px] font-bold text-gray-900 dark:text-slate-100 focus:outline-none focus:ring-1 disabled:bg-gray-100 dark:disabled:bg-[#1A1A1A] disabled:text-gray-400 dark:disabled:text-slate-500 disabled:opacity-75 ${hasNoScore && hasAttemptedSave
-                                    ? 'border-amber-400 dark:border-amber-500/80 bg-amber-50/20 dark:bg-amber-950/20 focus:border-amber-500 focus:ring-amber-500'
-                                    : 'border-gray-200 dark:border-[#222222] focus:border-[var(--brand)] focus:ring-[var(--brand)]'
-                                  }`}
+                                className="w-full max-w-[96px] rounded-md border border-gray-200 dark:border-[#222222] bg-white dark:bg-[#161616] px-2 py-1 text-[10.5px] font-bold text-gray-900 dark:text-slate-100 focus:border-[var(--brand)] focus:outline-none focus:ring-1 focus:ring-[var(--brand)]"
                               />
-                              {hasNoScore && hasAttemptedSave && (
-                                <p className="mt-0.5 text-[9.5px] font-semibold text-amber-500 dark:text-amber-400 flex items-center gap-1 whitespace-nowrap">
-                                  <AlertCircle className="w-3 h-3 shrink-0" />
-                                  No inputted score
-                                </p>
-                              )}
                             </td>
                             <td className="px-2 py-1 text-center whitespace-nowrap">
-                              {isNotTaken ? (
-                                <span className="inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[9.5px] font-bold text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300 whitespace-nowrap">
-                                  Not Taken
-                                </span>
-                              ) : pct !== null && !isNaN(pct) ? (
+                              {pct !== null && !isNaN(pct) ? (
                                 <div className="inline-flex items-center justify-center gap-1 whitespace-nowrap">
                                   <span className={`font-extrabold ${scoreColor(pct)}`}>{pct}%</span>
                                   {entryKind !== 'daily' && (
@@ -2597,37 +2595,15 @@ export const TutorScores: React.FC<TutorScoresProps> = ({ pageMode }) => {
                               )}
                             </td>
                             <td className="px-2 py-1 text-center whitespace-nowrap">
-                              <div className="inline-flex rounded-md border border-gray-200 dark:border-neutral-800 p-0.5 bg-gray-50 dark:bg-[#161616]">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEntryStatus((prev) => ({ ...prev, [student.id]: 'Taken' }));
-                                  }}
-                                  aria-pressed={status === 'Taken'}
-                                  className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${
-                                    status === 'Taken'
-                                      ? 'bg-emerald-600 text-white shadow-xs'
-                                      : 'text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white'
-                                  }`}
-                                >
-                                  Taken
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEntryStatus((prev) => ({ ...prev, [student.id]: 'Not' }));
-                                    setEntryScores((prev) => ({ ...prev, [student.id]: 0 }));
-                                  }}
-                                  aria-pressed={status === 'Not'}
-                                  className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${
-                                    status === 'Not'
-                                      ? 'bg-rose-600 text-white shadow-xs'
-                                      : 'text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white'
-                                  }`}
-                                >
-                                  Not Taken
-                                </button>
-                              </div>
+                              <span
+                                className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wide whitespace-nowrap ${
+                                  isNotTaken
+                                    ? 'bg-rose-50 text-rose-700 border-rose-200 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300'
+                                    : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300'
+                                }`}
+                              >
+                                {isNotTaken ? 'Not Taken' : 'Taken'}
+                              </span>
                             </td>
                           </tr>
                         );
@@ -2677,19 +2653,14 @@ export const TutorScores: React.FC<TutorScoresProps> = ({ pageMode }) => {
                           </tr>
                         ) : (
                           sortedStudents.map((student) => {
-                            const status = entryStatus[student.id] || 'Taken';
-                            const isNotTaken = status === 'Not';
-                            const isTaken = status === 'Taken';
                             const rawScore = entryScores[student.id];
-                            const hasNoScore = isTaken && (rawScore === '' || rawScore === undefined || rawScore === null);
                             const activeTotal = Number(totalScore) || 0;
                             const hasValidScore = rawScore !== '' && rawScore !== undefined && rawScore !== null && !isNaN(Number(rawScore));
-                            const pct = isNotTaken
-                              ? null
-                              : (hasValidScore && activeTotal > 0
-                                ? Math.round((Number(rawScore) / activeTotal) * 100 * 10) / 10
-                                : null);
-                            const isPassingMilestone = entryKind !== 'daily' && !isNotTaken && pct !== null && !isNaN(pct) && pct >= PASSING_SCORE_PERCENTAGE;
+                            const isNotTaken = !hasValidScore;
+                            const pct = hasValidScore && activeTotal > 0
+                              ? Math.round((Number(rawScore) / activeTotal) * 100 * 10) / 10
+                              : null;
+                            const isPassingMilestone = entryKind !== 'daily' && hasValidScore && pct !== null && !isNaN(pct) && pct >= PASSING_SCORE_PERCENTAGE;
 
                             return (
                               <tr key={`mobile-entry-${student.id}`} className="group transition-colors hover:bg-gray-50/80 dark:hover:bg-[#151515]">
@@ -2697,37 +2668,24 @@ export const TutorScores: React.FC<TutorScoresProps> = ({ pageMode }) => {
                                   <span className="block truncate max-w-[120px] text-xs font-bold text-gray-900 dark:text-slate-100 tracking-tight" title={student.full_name}>
                                     {student.full_name}
                                   </span>
-                                  {hasNoScore && hasAttemptedSave && (
-                                    <p className="text-[9.5px] font-semibold text-amber-500 dark:text-amber-400 flex items-center gap-0.5 mt-0.5 whitespace-nowrap">
-                                      <AlertCircle className="w-2.5 h-2.5 shrink-0" />
-                                      Required
-                                    </p>
-                                  )}
                                 </td>
                                 <td className="px-1.5 py-2 text-center border-b border-r border-gray-100 dark:border-[#1A1A1A]">
                                   <input
                                     type="text"
                                     inputMode="numeric"
-                                    value={isNotTaken ? '-' : (entryScores[student.id] ?? '')}
+                                    value={entryScores[student.id] ?? ''}
                                     onKeyDown={blockSymbolKeys}
                                     onChange={(e) => {
                                       const sanitized = sanitizeScoreInput(e.target.value, activeTotal);
                                       setEntryScores((prev) => ({ ...prev, [student.id]: sanitized }));
+                                      setEntryStatus((prev) => ({ ...prev, [student.id]: sanitized === '' ? 'Not' : 'Taken' }));
                                     }}
                                     placeholder={`0–${activeTotal}`}
-                                    disabled={isNotTaken}
-                                    className={`w-full max-w-[64px] h-8 rounded-md border bg-white dark:bg-[#161616] px-1 text-center text-xs font-bold text-gray-900 dark:text-slate-100 focus:outline-none focus:ring-1 disabled:bg-gray-100 dark:disabled:bg-[#1A1A1A] disabled:text-gray-400 dark:disabled:text-slate-500 disabled:opacity-75 ${hasNoScore && hasAttemptedSave
-                                        ? 'border-amber-400 dark:border-amber-500/80 bg-amber-50/20 dark:bg-amber-950/20 focus:border-amber-500 focus:ring-amber-500'
-                                        : 'border-gray-200 dark:border-[#222222] focus:border-[var(--brand)] focus:ring-[var(--brand)]'
-                                      }`}
+                                    className="w-full max-w-[64px] h-8 rounded-md border border-gray-200 dark:border-[#222222] bg-white dark:bg-[#161616] px-1 text-center text-xs font-bold text-gray-900 dark:text-slate-100 focus:border-[var(--brand)] focus:outline-none focus:ring-1 focus:ring-[var(--brand)]"
                                   />
                                 </td>
                                 <td className="px-1 py-2 text-center border-b border-r border-gray-100 dark:border-[#1A1A1A]">
-                                  {isNotTaken ? (
-                                    <span className="inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[9.5px] font-bold text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300 whitespace-nowrap">
-                                      Not Taken
-                                    </span>
-                                  ) : pct !== null && !isNaN(pct) ? (
+                                  {pct !== null && !isNaN(pct) ? (
                                     <div className="flex flex-col items-center justify-center">
                                       <span className={`text-xs font-extrabold ${scoreColor(pct)}`}>{pct}%</span>
                                       {entryKind !== 'daily' && (
@@ -2741,37 +2699,15 @@ export const TutorScores: React.FC<TutorScoresProps> = ({ pageMode }) => {
                                   )}
                                 </td>
                                 <td className="px-1.5 py-2 text-center border-b border-gray-100 dark:border-[#1A1A1A]">
-                                  <div className="inline-flex rounded-lg border border-gray-200 dark:border-neutral-800 p-0.5 bg-gray-50 dark:bg-[#161616]">
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setEntryStatus((prev) => ({ ...prev, [student.id]: 'Taken' }));
-                                      }}
-                                      aria-pressed={status === 'Taken'}
-                                      className={`px-2 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
-                                        status === 'Taken'
-                                          ? 'bg-emerald-600 text-white shadow-xs'
-                                          : 'text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white'
-                                      }`}
-                                    >
-                                      Taken
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setEntryStatus((prev) => ({ ...prev, [student.id]: 'Not' }));
-                                        setEntryScores((prev) => ({ ...prev, [student.id]: 0 }));
-                                      }}
-                                      aria-pressed={status === 'Not'}
-                                      className={`px-2 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
-                                        status === 'Not'
-                                          ? 'bg-rose-600 text-white shadow-xs'
-                                          : 'text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white'
-                                      }`}
-                                    >
-                                      Not Taken
-                                    </button>
-                                  </div>
+                                  <span
+                                    className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide whitespace-nowrap ${
+                                      isNotTaken
+                                        ? 'bg-rose-50 text-rose-700 border-rose-200 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300'
+                                        : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300'
+                                    }`}
+                                  >
+                                    {isNotTaken ? 'Not Taken' : 'Taken'}
+                                  </span>
                                 </td>
                               </tr>
                             );
@@ -2984,6 +2920,20 @@ export const TutorScores: React.FC<TutorScoresProps> = ({ pageMode }) => {
                   ? 'Are you sure you want to save these intervention activity scores?'
                   : `Are you sure you want to submit these ${assignedPeriod} evaluation scores? You can continue to edit individual scores in the records below until the semester or school year is transitioned.`}
               </p>
+              {(() => {
+                const takenCount = cohortStudents.filter((s) => {
+                  const raw = entryScores[s.id];
+                  return raw !== '' && raw !== undefined && raw !== null && !Number.isNaN(Number(raw));
+                }).length;
+                const notTakenCount = cohortStudents.length - takenCount;
+                return (
+                  <div className="mt-2 flex items-center gap-2 rounded-md border border-gray-100 dark:border-slate-800 bg-gray-50/70 dark:bg-slate-800/50 px-2.5 py-1.5 text-[11px] font-semibold">
+                    <span className="text-emerald-700 dark:text-emerald-400">{takenCount} Taken</span>
+                    <span className="text-gray-300 dark:text-slate-600">|</span>
+                    <span className="text-rose-700 dark:text-rose-400">{notTakenCount} Not Taken (left blank)</span>
+                  </div>
+                );
+              })()}
             </div>
             <div className="flex items-center justify-end gap-2 pt-2">
               <button

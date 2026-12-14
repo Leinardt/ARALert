@@ -426,6 +426,20 @@ const SortableHeader: React.FC<SortableHeaderProps> = ({
 };
 
 /* ─── Record Interfaces ────────────────────────────────────────────── */
+const formatNumericArchiveDate = (value?: string | null): string => {
+  if (!value) return '—';
+  const match = String(value).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (match) return `${match[2]}/${match[3]}/${match[1]}`;
+  const parsed = new Date(value);
+  if (!Number.isNaN(parsed.getTime())) {
+    const mm = String(parsed.getMonth() + 1).padStart(2, '0');
+    const dd = String(parsed.getDate()).padStart(2, '0');
+    const yyyy = parsed.getFullYear();
+    return `${mm}/${dd}/${yyyy}`;
+  }
+  return String(value);
+};
+
 interface ConcludedScoreRecord {
   id: string | number;
   studentId: string;
@@ -793,9 +807,9 @@ export const TutorArchive: React.FC = () => {
         isAssessment,
         scoreVal,
         totalScore: total,
-        scoreDisplay: `${scoreVal.toFixed(2)} / ${total.toFixed(2)}`,
+        scoreDisplay: isNotTaken ? '-' : `${scoreVal.toFixed(2)} / ${total.toFixed(2)}`,
         scorePct: pct,
-        remarks: isNotTaken ? 'Not Taken' : isPassed ? 'Passed' : 'Failed',
+        remarks: isPassed ? 'Passed' : 'Failed',
         status: isNotTaken ? 'Not Taken' : 'Taken',
         date: gDate,
         time: formatTimeString(g.created_at),
@@ -1366,9 +1380,7 @@ export const TutorArchive: React.FC = () => {
                                     <span
                                       className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold border uppercase tracking-wider ${row.remarks === 'Passed'
                                         ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900'
-                                        : row.remarks === 'Not Taken'
-                                          ? 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-zinc-800 dark:text-zinc-400'
-                                          : 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-900'
+                                        : 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-900'
                                         }`}
                                     >
                                       {row.remarks}
@@ -1377,15 +1389,17 @@ export const TutorArchive: React.FC = () => {
                                   <td className="px-2 py-2.5 text-center whitespace-nowrap text-xs border-b border-r border-gray-100 dark:border-[#1A1A1A]">
                                     <span
                                       className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold border uppercase tracking-wider ${row.status === 'Taken'
-                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300'
-                                        : 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300'
+                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900'
+                                        : 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-900'
                                         }`}
                                     >
                                       {row.status}
                                     </span>
                                   </td>
-                                  <td className="px-2.5 py-2.5 text-left text-xs font-bold text-gray-800 dark:text-slate-200 whitespace-nowrap border-b border-r border-gray-100 dark:border-[#1A1A1A]">
-                                    {formatDateString(row.date)}
+                                  <td className="px-2.5 py-2.5 text-left text-xs font-mono font-semibold text-gray-800 dark:text-slate-200 whitespace-nowrap border-b border-r border-gray-100 dark:border-[#1A1A1A] tabular-nums">
+                                    <span title={formatDateString(row.date)}>
+                                      {formatNumericArchiveDate(row.date)}
+                                    </span>
                                   </td>
                                   <td className="px-2 py-2.5 text-center text-xs font-mono font-bold text-gray-600 dark:text-slate-400 whitespace-nowrap border-b border-gray-100 dark:border-[#1A1A1A]">
                                     {row.time}
@@ -1445,9 +1459,7 @@ export const TutorArchive: React.FC = () => {
                                     <span
                                       className={`inline-flex items-center px-2 py-0.5 rounded-full text-[9.5px] font-extrabold border uppercase tracking-wide ${row.remarks === 'Passed'
                                         ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900'
-                                        : row.remarks === 'Not Taken'
-                                          ? 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-zinc-800 dark:text-zinc-400'
-                                          : 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-900'
+                                        : 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-900'
                                         }`}
                                     >
                                       {row.remarks}
@@ -1456,15 +1468,17 @@ export const TutorArchive: React.FC = () => {
                                   <td className="px-1.5 py-1 text-center whitespace-nowrap">
                                     <span
                                       className={`inline-flex items-center px-2 py-0.5 rounded-full text-[9.5px] font-extrabold border uppercase tracking-wide ${row.status === 'Taken'
-                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300'
-                                        : 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300'
+                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900'
+                                        : 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-900'
                                         }`}
                                     >
                                       {row.status}
                                     </span>
                                   </td>
-                                  <td className="px-2 py-1 text-left font-semibold text-gray-800 dark:text-slate-200 whitespace-nowrap">
-                                    {formatDateString(row.date)}
+                                  <td className="px-2 py-1 text-left font-mono font-semibold text-gray-800 dark:text-slate-200 whitespace-nowrap tabular-nums">
+                                    <span title={formatDateString(row.date)}>
+                                      {formatNumericArchiveDate(row.date)}
+                                    </span>
                                   </td>
                                   <td className="px-2 py-1 text-center font-mono font-semibold text-gray-600 dark:text-slate-400 whitespace-nowrap">
                                     {row.time}
@@ -1642,8 +1656,10 @@ export const TutorArchive: React.FC = () => {
                                       {row.studentName}
                                     </span>
                                   </td>
-                                  <td className="px-2.5 py-2.5 text-left text-xs font-bold text-gray-800 dark:text-slate-200 whitespace-nowrap border-b border-r border-gray-100 dark:border-[#1A1A1A]">
-                                    {formatDateString(row.date)}
+                                  <td className="px-2.5 py-2.5 text-left text-xs font-mono font-semibold text-gray-800 dark:text-slate-200 whitespace-nowrap border-b border-r border-gray-100 dark:border-[#1A1A1A] tabular-nums">
+                                    <span title={formatDateString(row.date)}>
+                                      {formatNumericArchiveDate(row.date)}
+                                    </span>
                                   </td>
                                   <td className="px-2 py-2.5 text-center font-mono font-bold text-gray-600 dark:text-slate-400 whitespace-nowrap text-xs border-b border-r border-gray-100 dark:border-[#1A1A1A]">
                                     {row.timeIn}
@@ -1691,8 +1707,10 @@ export const TutorArchive: React.FC = () => {
                                   <td className="px-2 py-1 font-semibold text-gray-900 dark:text-slate-100 whitespace-nowrap">
                                     {row.studentName}
                                   </td>
-                                  <td className="px-2 py-1 text-gray-800 dark:text-slate-200 whitespace-nowrap font-semibold">
-                                    {formatDateString(row.date)}
+                                  <td className="px-2 py-1 text-gray-800 dark:text-slate-200 whitespace-nowrap font-mono font-semibold tabular-nums">
+                                    <span title={formatDateString(row.date)}>
+                                      {formatNumericArchiveDate(row.date)}
+                                    </span>
                                   </td>
                                   <td className="px-2 py-1 text-center font-mono font-semibold text-gray-600 dark:text-slate-400 whitespace-nowrap">
                                     {row.timeIn}

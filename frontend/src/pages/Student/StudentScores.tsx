@@ -160,6 +160,20 @@ const formatDateString = (value: string | null | undefined): string => {
   return `${month} ${day}, ${year} | ${weekday}`;
 };
 
+const formatNumericDate = (value: string | null | undefined): string => {
+  if (!value) return '—';
+  const isoDay = String(value).slice(0, 10);
+  const parts = isoDay.split('-');
+  if (parts.length === 3 && parts[0].length === 4) {
+    return `${parts[1]}/${parts[2]}/${parts[0]}`;
+  }
+  const date = new Date(value.includes('T') ? value : `${value}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return value;
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  return `${mm}/${dd}/${date.getFullYear()}`;
+};
+
 const formatTimeString = (value: string | null | undefined): string => {
   if (!value) return '—';
 
@@ -286,7 +300,7 @@ const ScoreHistoryGroupSection: React.FC<ScoreHistoryGroupSectionProps> = ({
     return tableGroup.rows.filter((r) => r.date_logged?.slice(0, 10) === selectedDate);
   }, [tableGroup.rows, selectedDate, isOpen]);
 
-  type SortKey = 'student' | 'description' | 'score' | 'remarks' | 'status' | 'date' | 'time';
+  type SortKey = 'student' | 'score' | 'remarks' | 'status' | 'date' | 'time';
   const [sortConfig, setSortConfig] = useState<{ key: SortKey | null; direction: 'asc' | 'desc' }>({
     key: null,
     direction: 'asc',
@@ -316,14 +330,11 @@ const ScoreHistoryGroupSection: React.FC<ScoreHistoryGroupSectionProps> = ({
         const bName = b.tutor_name || resolveTutorForPeriod(getSchoolYearFromDate(b.date_logged || b.created_at), getSemesterFromGrade(b), studentHistory) || studentHistory?.current_tutor || 'Assigned Tutor';
         const cmp = compareNamesByLastName(aName, bName);
         return sortConfig.direction === 'asc' ? cmp : -cmp;
-      } else if (sortConfig.key === 'description') {
-        aVal = getScoreDescription(a);
-        bVal = getScoreDescription(b);
       } else if (sortConfig.key === 'score') {
         return sortConfig.direction === 'asc' ? aPct - bPct : bPct - aPct;
       } else if (sortConfig.key === 'remarks') {
-        aVal = aNotTaken ? 'Not Taken' : aPct >= 70 ? 'Passed' : 'Failed';
-        bVal = bNotTaken ? 'Not Taken' : bPct >= 70 ? 'Passed' : 'Failed';
+        aVal = aNotTaken ? 'Failed' : aPct >= 70 ? 'Passed' : 'Failed';
+        bVal = bNotTaken ? 'Failed' : bPct >= 70 ? 'Passed' : 'Failed';
       } else if (sortConfig.key === 'status') {
         aVal = aNotTaken ? 'Not Taken' : 'Taken';
         bVal = bNotTaken ? 'Not Taken' : 'Taken';
@@ -468,53 +479,50 @@ const ScoreHistoryGroupSection: React.FC<ScoreHistoryGroupSectionProps> = ({
       {effectiveIsOpen && (
         <div className="space-y-6">
           {tableGroup.rows.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-1.5 py-10 text-center rounded-md border border-dashed border-gray-200 dark:border-[#1E1E1E] bg-gray-50/50 dark:bg-[#141414]">
+            <div className="flex flex-col items-center justify-center gap-1 py-10 text-center rounded-md border border-dashed border-gray-200 dark:border-[#1E1E1E] bg-gray-50/50 dark:bg-[#141414]">
               <CalendarDays className="w-7 h-7 text-gray-300 dark:text-gray-600" />
-              <p className="text-xs font-semibold text-gray-500 dark:text-slate-400">
-                No score records for {tableGroup.title}
+              <p className="text-xs font-bold text-gray-700 dark:text-slate-200">
+                Wara sin record san score sa {tableGroup.title}.
               </p>
               <p className="text-[11px] text-gray-400 dark:text-slate-500">
-                Select another week from the dropdown to view recorded scores.
+                No score records for {tableGroup.title}. Select another week to view recorded scores.
               </p>
             </div>
           ) : (
             scoreSessions.map((session, sIdx) => (
             <div key={session.key} className={sIdx > 0 ? 'mt-6' : ''}>
               <EntrySessionSeparator label={session.label} time={session.time} />
-              {/* Desktop Table View (>= 768px) */}
-              <div className="hidden md:block overflow-x-auto mobile-scroll-table -mx-2 px-2">
-            <table className="min-w-[900px] w-full divide-y divide-gray-100 dark:divide-[#1A1A1A] text-sm">
-              <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] shadow-xs">
-                <tr className="divide-x divide-gray-100 dark:divide-[#1A1A1A] bg-gray-50 dark:bg-[#111111]">
-                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] w-[22%] px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400 whitespace-nowrap">
+              {/* Desktop Table View (>= 768px): Compact Single-Screen Table */}
+              <div className="hidden md:block overflow-x-auto table-scroll-container mobile-scroll-table w-full">
+            <table className="w-full divide-y divide-gray-100 dark:divide-[#1A1A1A] text-left text-[10px] xl:text-[10.5px] leading-tight font-normal">
+              <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] shadow-xs">
+                <tr className="divide-x divide-gray-100 dark:divide-[#1A1A1A] bg-gray-50 dark:bg-[#151515]">
+                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap">
                     <SortableScoreHeader label="HANDLED BY (TUTOR)" sortKey="student" />
                   </th>
-                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] w-[18%] px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400 whitespace-nowrap">
-                    <SortableScoreHeader label="DESCRIPTION" sortKey="description" />
-                  </th>
-                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] w-[10%] px-4 py-3 text-right text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400 whitespace-nowrap">
+                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-right text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap">
                     <SortableScoreHeader label="SCORE" sortKey="score" align="right" />
                   </th>
-                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] w-[12%] px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400 whitespace-nowrap">
+                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap">
                     <SortableScoreHeader label="REMARK" sortKey="remarks" />
                   </th>
-                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] w-[10%] px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400 whitespace-nowrap">
+                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap">
                     <SortableScoreHeader label="STATUS" sortKey="status" />
                   </th>
-                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] w-[14%] px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400 whitespace-nowrap">
+                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap">
                     <SortableScoreHeader label="DATE" sortKey="date" />
                   </th>
-                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] w-[8%] px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400 whitespace-nowrap">
+                  <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap">
                     <SortableScoreHeader label="TIME" sortKey="time" />
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A] bg-white dark:bg-[#0A0A0A]">
+              <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A]">
                 {session.rows.map((grade) => {
                   const isNotTaken = grade.remarks?.trim().toLowerCase() === 'not taken';
                   const totalScore = Number(grade.total_score) || 100;
                   const scorePct = (Number(grade.score) / totalScore) * 100;
-                  const desc = getScoreDescription(grade);
+                  const isPassed = !isNotTaken && scorePct >= 70;
                   const gradeSy = getSchoolYearFromDate(grade.date_logged || grade.created_at);
                   const gradeSem = getSemesterFromGrade(grade);
                   const handlerName =
@@ -522,53 +530,58 @@ const ScoreHistoryGroupSection: React.FC<ScoreHistoryGroupSectionProps> = ({
                     resolveTutorForPeriod(gradeSy, gradeSem, studentHistory) ||
                     studentHistory?.current_tutor ||
                     'Assigned Tutor';
+                  const formattedTime = formatTimeStr(grade.created_at);
 
                   return (
-                    <tr key={grade.id} className="group divide-x divide-gray-100 dark:divide-[#1A1A1A] transition-colors hover:bg-gray-50/80 dark:hover:bg-[#111111]/80">
-                      <td className="px-4 py-3 font-semibold text-gray-800 dark:text-slate-100 whitespace-nowrap">
+                    <tr key={grade.id} className="group divide-x divide-gray-100 dark:divide-[#1A1A1A] odd:bg-white even:bg-slate-50/75 dark:odd:bg-[#0A0A0A] dark:even:bg-[#141414] transition-colors hover:bg-blue-50/40 dark:hover:bg-white/[0.04]">
+                      <td className="px-2 py-1.5 font-semibold text-gray-900 dark:text-slate-100 whitespace-nowrap">
                         {handlerName}
                       </td>
-                      <td className="px-4 py-3 text-left whitespace-nowrap">
-                        <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ${
-                          desc !== 'Intervention Activity'
-                            ? 'border-orange-300 bg-orange-50 text-orange-800 dark:border-orange-800 dark:bg-orange-950/50 dark:text-orange-300 font-bold'
-                            : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                        }`}>
-                          {desc}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-xs text-right tabular-nums font-mono text-gray-700 dark:text-slate-300 whitespace-nowrap font-medium">
+                      <td className="px-2 py-1.5 text-right tabular-nums whitespace-nowrap">
                         {isNotTaken ? (
-                          <span className="font-bold text-gray-400 dark:text-slate-500">-</span>
+                          <span className="font-mono font-bold text-gray-400 dark:text-slate-500">-</span>
                         ) : (
-                          `${Number(grade.score).toFixed(2)} / ${Number(grade.total_score).toFixed(2)}`
+                          <span className="inline-flex items-center justify-end gap-0.5 font-mono tabular-nums">
+                            <span className="font-bold text-gray-900 dark:text-slate-100">{Number(grade.score).toFixed(2)}</span>
+                            <span className="text-gray-400 dark:text-slate-500">/</span>
+                            <span className="font-medium text-gray-500 dark:text-slate-400">{Number(grade.total_score).toFixed(2)}</span>
+                          </span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-left whitespace-nowrap">
-                        <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium whitespace-nowrap ${
-                          isNotTaken
-                            ? 'border-gray-200 bg-gray-50 text-gray-400 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400'
-                            : scorePct >= 70
-                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
-                            : 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300'
+                      <td className="px-2 py-1.5 text-left whitespace-nowrap">
+                        <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide whitespace-nowrap ${
+                          isPassed
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300'
+                            : 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300'
                         }`}>
-                          {isNotTaken ? 'Not Taken' : scorePct >= 70 ? 'Passed' : 'Failed'}
+                          {isPassed ? 'Passed' : 'Failed'}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-left whitespace-nowrap">
-                        <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium capitalize whitespace-nowrap ${
+                      <td className="px-2 py-1.5 text-left whitespace-nowrap">
+                        <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide whitespace-nowrap ${
                           isNotTaken
-                            ? 'bg-amber-50 text-amber-700 border-amber-200 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
-                            : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
+                            ? 'bg-rose-50 text-rose-700 border-rose-200 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300'
+                            : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300'
                         }`}>
                           {isNotTaken ? 'Not Taken' : 'Taken'}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-gray-600 dark:text-slate-300 whitespace-nowrap text-xs">
-                        {formatDateStr(grade.date_logged)}
+                      <td className="px-2 py-1.5 whitespace-nowrap">
+                        <span
+                          title={formatDateStr(grade.date_logged)}
+                          className="font-mono font-semibold text-gray-800 dark:text-slate-200 tabular-nums"
+                        >
+                          {formatNumericDate(grade.date_logged)}
+                        </span>
                       </td>
-                      <td className="px-4 py-3 text-gray-700 dark:text-slate-300 whitespace-nowrap text-xs">
-                        {formatTimeStr(grade.created_at)}
+                      <td className="px-2 py-1.5 whitespace-nowrap">
+                        {!formattedTime || formattedTime === '—' || formattedTime === '-' ? (
+                          <span className="text-gray-300 dark:text-slate-600 font-medium">—</span>
+                        ) : (
+                          <span className="font-mono font-semibold text-gray-700 dark:text-slate-200 tabular-nums">
+                            {formattedTime}
+                          </span>
+                        )}
                       </td>
                     </tr>
                   );
@@ -586,7 +599,7 @@ const ScoreHistoryGroupSection: React.FC<ScoreHistoryGroupSectionProps> = ({
               const validTotal = !isNaN(totalNum) && totalNum > 0 ? totalNum : 100;
               const validScore = !isNaN(scoreNum) ? scoreNum : 0;
               const scorePercentage = (validScore / validTotal) * 100;
-              const descriptionVal = getScoreDescription(grade);
+              const isPassed = !isNotTaken && scorePercentage >= 70;
               const gradeSy = getSchoolYearFromDate(grade.date_logged || grade.created_at);
               const gradeSem = getSemesterFromGrade(grade);
               const handlerName =
@@ -605,40 +618,31 @@ const ScoreHistoryGroupSection: React.FC<ScoreHistoryGroupSectionProps> = ({
                       <p className="font-bold text-sm text-gray-900 dark:text-slate-100 truncate">
                         {handlerName}
                       </p>
-                      <p className="text-[11px] text-gray-400 dark:text-slate-500 mt-0.5">
-                        {formatDateStr(grade.date_logged)}
+                      <p
+                        title={formatDateStr(grade.date_logged)}
+                        className="text-[11px] font-mono text-gray-500 dark:text-slate-400 mt-0.5 tabular-nums"
+                      >
+                        {formatNumericDate(grade.date_logged)}
                       </p>
                     </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span
-                      className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                        descriptionVal !== 'Intervention Activity'
-                          ? 'border-orange-300 bg-orange-50 text-orange-800 dark:border-orange-800 dark:bg-orange-950/50 dark:text-orange-300 font-bold'
-                          : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+                        isPassed
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300'
+                          : 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300'
                       }`}
                     >
-                      {descriptionVal}
+                      {isPassed ? 'Passed' : 'Failed'}
                     </span>
 
                     <span
-                      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
                         isNotTaken
-                          ? 'border-gray-200 bg-gray-50 text-gray-400 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400'
-                          : scorePercentage >= 70
-                          ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
-                          : 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300'
-                      }`}
-                    >
-                      {isNotTaken ? 'Not Taken' : scorePercentage >= 70 ? 'Passed' : 'Failed'}
-                    </span>
-
-                    <span
-                      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium capitalize ${
-                        isNotTaken
-                          ? 'bg-amber-50 text-amber-700 border-amber-200 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
-                          : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
+                          ? 'bg-rose-50 text-rose-700 border-rose-200 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300'
+                          : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300'
                       }`}
                     >
                       {isNotTaken ? 'Not Taken' : 'Taken'}
@@ -671,8 +675,8 @@ const ScoreHistoryGroupSection: React.FC<ScoreHistoryGroupSectionProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between text-[11px] text-gray-400 dark:text-slate-500 pt-0.5">
-                    <span className="truncate">{formatDateStr(grade.date_logged)}</span>
+                  <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-gray-400 dark:text-slate-500 pt-0.5">
+                    <span title={formatDateStr(grade.date_logged)} className="truncate">{formatNumericDate(grade.date_logged)}</span>
                     <span>{formatTimeStr(grade.created_at)}</span>
                   </div>
                 </div>
@@ -1186,35 +1190,40 @@ export const StudentScores: React.FC = () => {
       {/* ── Top KPI Stat Containers ──────────────────────────────────── */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         {/* TOTAL PASSED */}
-        <div className="rounded-md border border-emerald-500/30 dark:border-emerald-500/40 bg-white p-4 min-h-[100px] flex items-center gap-3.5 dark:bg-[#111111] shadow-sm">
+        <div className="rounded-md border border-emerald-500/30 dark:border-emerald-500/40 bg-white p-4 min-h-[108px] flex items-center gap-3.5 dark:bg-[#111111] shadow-sm">
           <Check className="w-6 h-6 text-emerald-600 dark:text-emerald-400 shrink-0" strokeWidth={3} />
           <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">TOTAL PASSED</p>
-            <p className="text-2xl sm:text-3xl font-black text-emerald-900 dark:text-emerald-100 mt-0.5 tracking-tight">
+            <p className="text-[10.5px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 leading-tight">KABUG-USAN NA PASADO</p>
+            <p className="text-[9.5px] font-medium text-gray-500 dark:text-slate-400 leading-tight">Total Passed</p>
+            <p className="text-2xl sm:text-3xl font-black text-emerald-900 dark:text-emerald-100 mt-1 tracking-tight">
               <AnimatedCounter value={passedCount} />
             </p>
-            <p className="mt-0.5 text-xs font-normal text-gray-500 dark:text-slate-400">{studentFirstName}'s total passed score records</p>
+            <p className="mt-1 text-[11px] font-bold text-gray-700 dark:text-slate-200 leading-snug">Mga pasado na activity ni {studentFirstName}</p>
+            <p className="text-[10px] font-normal text-gray-500 dark:text-slate-400 leading-snug">{studentFirstName}'s total passed score records</p>
           </div>
         </div>
 
         {/* TOTAL FAILED */}
-        <div className="rounded-md border border-rose-500/30 dark:border-rose-500/40 bg-white p-4 min-h-[100px] flex items-center gap-3.5 dark:bg-[#111111] shadow-sm">
+        <div className="rounded-md border border-rose-500/30 dark:border-rose-500/40 bg-white p-4 min-h-[108px] flex items-center gap-3.5 dark:bg-[#111111] shadow-sm">
           <X className="w-6 h-6 text-rose-600 dark:text-rose-400 shrink-0" strokeWidth={3} />
           <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">TOTAL FAILED</p>
-            <p className="text-2xl sm:text-3xl font-black text-rose-900 dark:text-rose-100 mt-0.5 tracking-tight">
+            <p className="text-[10.5px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-400 leading-tight">KABUG-USAN NA BAGSAK</p>
+            <p className="text-[9.5px] font-medium text-gray-500 dark:text-slate-400 leading-tight">Total Failed</p>
+            <p className="text-2xl sm:text-3xl font-black text-rose-900 dark:text-rose-100 mt-1 tracking-tight">
               <AnimatedCounter value={failedCount} />
             </p>
-            <p className="mt-0.5 text-xs font-normal text-gray-500 dark:text-slate-400">{studentFirstName}'s total failed score records</p>
+            <p className="mt-1 text-[11px] font-bold text-gray-700 dark:text-slate-200 leading-snug">Mga bagsak na activity ni {studentFirstName}</p>
+            <p className="text-[10px] font-normal text-gray-500 dark:text-slate-400 leading-snug">{studentFirstName}'s total failed score records</p>
           </div>
         </div>
 
         {/* AVERAGE SCORE RATE */}
-        <div className="rounded-md border border-gray-200 bg-white p-4 min-h-[100px] flex flex-col justify-center dark:border-[#1A1A1A] dark:bg-[#111111] shadow-sm">
+        <div className="rounded-md border border-gray-200 bg-white p-4 min-h-[108px] flex flex-col justify-center dark:border-[#1A1A1A] dark:bg-[#111111] shadow-sm">
           <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-gray-900 dark:text-slate-100">AVERAGE SCORE RATE</p>
+            <p className="text-[10.5px] font-bold uppercase tracking-wider text-gray-900 dark:text-slate-100 leading-tight">AVERAGE NA SCORE</p>
+            <p className="text-[9.5px] font-medium text-gray-500 dark:text-slate-400 leading-tight">Average Score Rate</p>
             <p
-              className={`text-2xl sm:text-3xl font-black mt-0.5 tracking-tight ${
+              className={`text-2xl sm:text-3xl font-black mt-1 tracking-tight ${
                 !hasScoreData
                   ? 'text-gray-900 dark:text-slate-100'
                   : getScoreRiskTextClass(calculatedAvgScore)
@@ -1222,7 +1231,8 @@ export const StudentScores: React.FC = () => {
             >
               {hasScoreData ? <AnimatedCounter value={calculatedAvgScore} decimals={calculatedAvgScore % 1 !== 0 ? 1 : 0} suffix="%" /> : '—'}
             </p>
-            <p className="mt-0.5 text-xs font-normal text-gray-500 dark:text-slate-400">{studentFirstName}'s average score rate</p>
+            <p className="mt-1 text-[11px] font-bold text-gray-700 dark:text-slate-200 leading-snug">Kabug-usan na porsyento san score ni {studentFirstName}</p>
+            <p className="text-[10px] font-normal text-gray-500 dark:text-slate-400 leading-snug">{studentFirstName}'s average score rate</p>
           </div>
         </div>
       </div>
@@ -1232,12 +1242,12 @@ export const StudentScores: React.FC = () => {
         {/* Header & Controls Toolbar */}
         <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 px-3 sm:px-5 py-3 sm:py-3.5 border-b border-gray-100 dark:border-[#1A1A1A] min-w-0">
           {/* 1. Title & Record Count */}
-          <div className="order-1 min-w-0 flex-1 sm:mr-auto truncate">
-            <h3 className="font-bold text-gray-900 dark:text-slate-100 text-[10px] sm:text-sm tracking-tight uppercase whitespace-nowrap truncate">
-              {studentFirstName}'s Academic Records
+          <div className="order-1 min-w-0 flex-1 sm:mr-auto">
+            <h3 className="font-bold text-gray-900 dark:text-slate-100 text-[10.5px] sm:text-sm tracking-tight uppercase whitespace-nowrap truncate leading-tight">
+              MGA RECORD SAN SCORE NI {studentFirstName.toUpperCase()}
             </h3>
-            <p className="mt-0.5 text-[10px] sm:text-xs font-medium text-gray-500 dark:text-slate-400 truncate">
-              <AnimatedCounter value={visibleRecordsCount} /> Record{visibleRecordsCount !== 1 ? 's' : ''}
+            <p className="text-[9.5px] sm:text-[10.5px] font-medium text-gray-500 dark:text-slate-400 truncate leading-tight mt-0.5">
+              {studentFirstName}'s Academic Records · <AnimatedCounter value={visibleRecordsCount} /> Record{visibleRecordsCount !== 1 ? 's' : ''}
             </p>
           </div>
 
@@ -1323,13 +1333,13 @@ export const StudentScores: React.FC = () => {
               </div>
             </div>
           ) : (displayedHistory.length === 0 && !(viewMode === 'week' && groupedHistory.length > 0)) ? (
-            <div className="flex flex-col items-center gap-2 py-12 text-center">
+            <div className="flex flex-col items-center gap-1.5 py-12 text-center">
               <CalendarDays className="w-10 h-10 text-gray-200 dark:text-gray-700" />
-              <p className="text-sm font-semibold text-gray-500 dark:text-slate-400">
-                No score records yet
+              <p className="text-sm font-bold text-gray-700 dark:text-slate-200">
+                Wara pa sin record san score.
               </p>
               <p className="text-xs text-gray-400 dark:text-slate-500">
-                Records will appear once scores are logged for you
+                No score records yet — records will appear once scores are logged for you.
               </p>
             </div>
           ) : (

@@ -477,6 +477,9 @@ export const DashboardLayout: React.FC = () => {
   const isTutorAnalyticsRoute = location.pathname.startsWith('/tutor/analytics');
   const [isTutorAnalyticsOpen, setIsTutorAnalyticsOpen] = useState<boolean>(isTutorAnalyticsRoute);
 
+  const isPrincipalAnalyticsRoute = location.pathname.startsWith('/principal/analytics');
+  const [isPrincipalAnalyticsOpen, setIsPrincipalAnalyticsOpen] = useState<boolean>(isPrincipalAnalyticsRoute);
+
   const activeTutorAnalyticsTab = useMemo<'overall' | 'attendance' | 'score'>(() => {
     const requestedTab = new URLSearchParams(location.search).get('tab');
     return requestedTab === 'attendance' || requestedTab === 'score' ? requestedTab : 'overall';
@@ -497,6 +500,10 @@ export const DashboardLayout: React.FC = () => {
   useEffect(() => {
     setIsTutorAnalyticsOpen(isTutorAnalyticsRoute);
   }, [location.pathname, isTutorAnalyticsRoute]);
+
+  useEffect(() => {
+    setIsPrincipalAnalyticsOpen(isPrincipalAnalyticsRoute);
+  }, [location.pathname, isPrincipalAnalyticsRoute]);
 
   const handleLogout = async () => {
     await logout();
@@ -588,6 +595,15 @@ export const DashboardLayout: React.FC = () => {
     if (p.includes('/tutor/scores')) return 'Score';
     if (p.includes('/academic-records') || p.includes('/scores')) return user?.role === 'student' ? 'Academic Records' : 'Score';
     return 'Dashboard';
+  };
+
+  const getStudentPageTitleBikol = () => {
+    const p = location.pathname;
+    if (p.includes('/student/attendance')) return 'Pag-attend (QR)';
+    if (p.includes('/academic-records') || p.includes('/scores')) return 'Mga Record san Score';
+    if (p.includes('/analytics')) return 'Analitika san Progreso';
+    if (p.includes('/profile')) return 'Imo Profile';
+    return 'Pangunahan';
   };
 
   const [highRiskStudents, setHighRiskStudents] = useState<StudentRiskRow[]>([]);
@@ -2794,7 +2810,15 @@ export const DashboardLayout: React.FC = () => {
         {user?.role === 'principal' && (
           <>
             <NavSectionHeader label="Overview" collapsed={collapsed} isFirst />
-            <Link to="/principal" onClick={onItemClick} className={navLinkClass(isActive('/principal'), collapsed)} title="Dashboard">
+            <Link
+              to="/principal"
+              onClick={() => {
+                setIsPrincipalAnalyticsOpen(false);
+                if (onItemClick) onItemClick();
+              }}
+              className={navLinkClass(isActive('/principal'), collapsed)}
+              title="Dashboard"
+            >
               <AssetSidebarIcon
                 darkSrc={dashboardDarkDefault}
                 darkActiveSrc={dashboardDarkActive}
@@ -2808,27 +2832,107 @@ export const DashboardLayout: React.FC = () => {
               {!collapsed && <span className="truncate">Dashboard</span>}
             </Link>
 
-            <Link to="/principal/analytics" onClick={onItemClick} className={navLinkClass(isActive('/principal/analytics'), collapsed)} title="Data Analytics">
-              <AssetSidebarIcon
-                darkSrc={analyticsDarkDefault}
-                darkActiveSrc={analyticsDarkActive}
-                lightSrc={analyticsLightDefault}
-                lightActiveSrc={analyticsLightActive}
-                active={isActive('/principal/analytics')}
-                alt="Data Analytics"
-                size={18}
-                theme={theme}
-              />
-              {!collapsed && <span className="truncate">Data Analytics</span>}
-            </Link>
+            {collapsed ? (
+              <Link
+                to="/principal/analytics?tab=overall"
+                onClick={onItemClick}
+                className={navLinkClass(isPrincipalAnalyticsRoute, collapsed)}
+                title="Data Analytics"
+              >
+                <AssetSidebarIcon
+                  darkSrc={analyticsDarkDefault}
+                  darkActiveSrc={analyticsDarkActive}
+                  lightSrc={analyticsLightDefault}
+                  lightActiveSrc={analyticsLightActive}
+                  active={isPrincipalAnalyticsRoute}
+                  alt="Data Analytics"
+                  size={18}
+                  theme={theme}
+                />
+              </Link>
+            ) : (
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setIsPrincipalAnalyticsOpen((prev) => !prev)}
+                  className={`${navLinkClass(isPrincipalAnalyticsRoute, false)} w-full cursor-pointer`}
+                  aria-expanded={isPrincipalAnalyticsOpen}
+                  title="Data Analytics"
+                >
+                  <AssetSidebarIcon
+                    darkSrc={analyticsDarkDefault}
+                    darkActiveSrc={analyticsDarkActive}
+                    lightSrc={analyticsLightDefault}
+                    lightActiveSrc={analyticsLightActive}
+                    active={isPrincipalAnalyticsRoute}
+                    alt="Data Analytics"
+                    size={18}
+                    theme={theme}
+                  />
+                  <span className="truncate">Data Analytics</span>
+                </button>
+                <div
+                  aria-hidden={!isPrincipalAnalyticsOpen}
+                  className={`grid transition-[grid-template-rows,margin,opacity] duration-300 ease-out ${
+                    isPrincipalAnalyticsOpen
+                      ? 'grid-rows-[1fr] mt-1 opacity-100'
+                      : 'grid-rows-[0fr] mt-0 opacity-0 pointer-events-none'
+                  }`}
+                  style={{
+                    transitionDelay: isPrincipalAnalyticsOpen ? '0ms' : '105ms',
+                  }}
+                >
+                  <div className="overflow-hidden">
+                    <div className="ml-4 pl-3 py-0.5 space-y-1 border-l border-gray-200 dark:border-[#222222]">
+                      {[
+                        {
+                          label: 'Overall',
+                          to: '/principal/analytics?tab=overall',
+                          active: isPrincipalAnalyticsRoute && activeTutorAnalyticsTab === 'overall',
+                        },
+                        {
+                          label: 'Attendance',
+                          to: '/principal/analytics?tab=attendance',
+                          active: isPrincipalAnalyticsRoute && activeTutorAnalyticsTab === 'attendance',
+                        },
+                        {
+                          label: 'Score',
+                          to: '/principal/analytics?tab=score',
+                          active: isPrincipalAnalyticsRoute && activeTutorAnalyticsTab === 'score',
+                        },
+                      ].map((sub, idx, arr) => (
+                        <Link
+                          key={sub.to}
+                          to={sub.to}
+                          onClick={onItemClick}
+                          tabIndex={isPrincipalAnalyticsOpen ? 0 : -1}
+                          style={{
+                            transitionDelay: isPrincipalAnalyticsOpen
+                              ? `${idx * 45}ms`
+                              : `${(arr.length - 1 - idx) * 35}ms`,
+                          }}
+                          className={`sidebar-item ${sub.active ? 'active' : ''} !py-1.5 !px-3 !text-xs truncate transform ${
+                            isPrincipalAnalyticsOpen
+                              ? 'opacity-100 translate-y-0 scale-100'
+                              : 'opacity-0 -translate-y-1.5 scale-[0.97]'
+                          }`}
+                        >
+                          {sub.label}
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
           </>
         )}
 
         {/* Student nav */}
         {user?.role === 'student' && (
           <>
-            <NavSectionHeader label="Learning" collapsed={collapsed} isFirst />
-            <Link to="/student" onClick={onItemClick} className={navLinkClass(isActive('/student'), collapsed)} title="Dashboard">
+            <NavSectionHeader label="Pag-aram · Learning" collapsed={collapsed} isFirst />
+            <Link to="/student" onClick={onItemClick} className={navLinkClass(isActive('/student'), collapsed)} title="Pangunahan — Dashboard">
               <AssetSidebarIcon
                 darkSrc={dashboardDarkDefault}
                 darkActiveSrc={dashboardDarkActive}
@@ -2839,10 +2943,15 @@ export const DashboardLayout: React.FC = () => {
                 size={18}
                 theme={theme}
               />
-              {!collapsed && <span className="truncate">Dashboard</span>}
+              {!collapsed && (
+                <span className="min-w-0 flex flex-col leading-tight">
+                  <span className="truncate font-bold text-[12.5px]">Pangunahan</span>
+                  <span className="truncate text-[9.5px] font-medium opacity-75">Dashboard</span>
+                </span>
+              )}
             </Link>
 
-            <Link to="/student/scores" onClick={onItemClick} className={navLinkClass(isActive('/student/scores') || isActive('/student/academic-records'), collapsed)} title="Academic Records">
+            <Link to="/student/scores" onClick={onItemClick} className={navLinkClass(isActive('/student/scores') || isActive('/student/academic-records'), collapsed)} title="Mga Record san Score — Academic Records">
               <AssetSidebarIcon
                 darkSrc={scoreDarkDefault}
                 darkActiveSrc={scoreDarkActive}
@@ -2853,10 +2962,15 @@ export const DashboardLayout: React.FC = () => {
                 size={18}
                 theme={theme}
               />
-              {!collapsed && <span className="truncate">Academic Records</span>}
+              {!collapsed && (
+                <span className="min-w-0 flex flex-col leading-tight">
+                  <span className="truncate font-bold text-[12.5px]">Mga Score</span>
+                  <span className="truncate text-[9.5px] font-medium opacity-75">Academic Records</span>
+                </span>
+              )}
             </Link>
 
-            <Link to="/student/attendance" onClick={onItemClick} className={navLinkClass(isActive('/student/attendance'), collapsed)} title="QR Attendance">
+            <Link to="/student/attendance" onClick={onItemClick} className={navLinkClass(isActive('/student/attendance'), collapsed)} title="Pag-attend (QR) — QR Attendance">
               <AssetSidebarIcon
                 darkSrc={qrDarkDefault}
                 darkActiveSrc={qrDarkActive}
@@ -2867,11 +2981,16 @@ export const DashboardLayout: React.FC = () => {
                 size={18}
                 theme={theme}
               />
-              {!collapsed && <span className="truncate">QR Attendance</span>}
+              {!collapsed && (
+                <span className="min-w-0 flex flex-col leading-tight">
+                  <span className="truncate font-bold text-[12.5px]">Pag-attend (QR)</span>
+                  <span className="truncate text-[9.5px] font-medium opacity-75">QR Attendance</span>
+                </span>
+              )}
             </Link>
 
-            <NavSectionHeader label="Progress" collapsed={collapsed} />
-            <Link to="/student/analytics" onClick={onItemClick} className={navLinkClass(isActive('/student/analytics'), collapsed)} title="Data Analytics">
+            <NavSectionHeader label="Pag-uswag · Progress" collapsed={collapsed} />
+            <Link to="/student/analytics" onClick={onItemClick} className={navLinkClass(isActive('/student/analytics'), collapsed)} title="Analitika — Data Analytics">
               <AssetSidebarIcon
                 darkSrc={analyticsDarkDefault}
                 darkActiveSrc={analyticsDarkActive}
@@ -2882,7 +3001,12 @@ export const DashboardLayout: React.FC = () => {
                 size={18}
                 theme={theme}
               />
-              {!collapsed && <span className="truncate">Data Analytics</span>}
+              {!collapsed && (
+                <span className="min-w-0 flex flex-col leading-tight">
+                  <span className="truncate font-bold text-[12.5px]">Analitika</span>
+                  <span className="truncate text-[9.5px] font-medium opacity-75">Data Analytics</span>
+                </span>
+              )}
             </Link>
           </>
         )}
@@ -3340,17 +3464,36 @@ export const DashboardLayout: React.FC = () => {
             >
               <Menu size={20} />
             </button>
-            <h1
-              className="shrink-0 truncate text-sm sm:text-base md:text-lg font-bold text-slate-900 dark:text-white tracking-tight py-1"
-              style={{
-                margin: 0,
-                fontFamily: 'var(--font-heading)',
-                letterSpacing: '-0.02em',
-                lineHeight: 1.35,
-              }}
-            >
-              {getPageTitle()}
-            </h1>
+            {user?.role === 'student' ? (
+              <div className="shrink-0 min-w-0 flex flex-col leading-tight py-0.5">
+                <h1
+                  className="truncate text-sm sm:text-base font-bold text-slate-900 dark:text-white tracking-tight"
+                  style={{
+                    margin: 0,
+                    fontFamily: 'var(--font-heading)',
+                    letterSpacing: '-0.02em',
+                    lineHeight: 1.2,
+                  }}
+                >
+                  {getStudentPageTitleBikol()}
+                </h1>
+                <span className="truncate text-[10px] font-medium text-slate-500 dark:text-slate-400 leading-tight">
+                  {getPageTitle()}
+                </span>
+              </div>
+            ) : (
+              <h1
+                className="shrink-0 truncate text-sm sm:text-base md:text-lg font-bold text-slate-900 dark:text-white tracking-tight py-1"
+                style={{
+                  margin: 0,
+                  fontFamily: 'var(--font-heading)',
+                  letterSpacing: '-0.02em',
+                  lineHeight: 1.35,
+                }}
+              >
+                {getPageTitle()}
+              </h1>
+            )}
             <div id="tutor-topbar-class-slot" className="flex items-center min-w-0 flex-1" />
           </div>
 

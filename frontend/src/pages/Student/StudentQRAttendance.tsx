@@ -27,6 +27,7 @@ import {
   exportStudentQrToDocx,
   generateStudentQrDataUrl,
   getStudentManualCode,
+  PIN_HELPER_GUIDE,
 } from '../../utils/studentQrExportService';
 import { formatStudentName, extractLastNameAndFirstName, compareNamesByLastName } from '../../utils/studentFormatters';
 import { EntrySessionSeparator } from '../../components/EntrySessionSeparator';
@@ -58,6 +59,20 @@ const formatDateString = (value: string | null | undefined): string => {
   const day = date.getDate();
   const year = date.getFullYear();
   return `${month} ${day}, ${year} | ${weekday}`;
+};
+
+const formatNumericDate = (value: string | null | undefined): string => {
+  if (!value) return '—';
+  const isoDay = String(value).slice(0, 10);
+  const parts = isoDay.split('-');
+  if (parts.length === 3 && parts[0].length === 4) {
+    return `${parts[1]}/${parts[2]}/${parts[0]}`;
+  }
+  const date = new Date(value.includes('T') ? value : `${value}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return value;
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  return `${mm}/${dd}/${date.getFullYear()}`;
 };
 
 const formatTimeString = (value: string | null | undefined): string => {
@@ -326,13 +341,13 @@ const AttendanceHistoryGroupSection: React.FC<AttendanceHistoryGroupSectionProps
 
       {effectiveIsOpen && (
         group.records.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-1.5 py-10 text-center rounded-md border border-dashed border-gray-200 dark:border-[#1E1E1E] bg-gray-50/50 dark:bg-[#141414]">
+          <div className="flex flex-col items-center justify-center gap-1 py-10 text-center rounded-md border border-dashed border-gray-200 dark:border-[#1E1E1E] bg-gray-50/50 dark:bg-[#141414]">
             <CalendarDays className="w-7 h-7 text-gray-300 dark:text-gray-600" />
-            <p className="text-xs font-semibold text-gray-500 dark:text-slate-400">
-              No attendance records for {group.title}
+            <p className="text-xs font-bold text-gray-700 dark:text-slate-200">
+              Wara sin record san attendance sa {group.title}.
             </p>
             <p className="text-[11px] text-gray-400 dark:text-slate-500">
-              Select another week from the dropdown to view recorded attendance.
+              No attendance records for {group.title}. Select another week to view recorded attendance.
             </p>
           </div>
         ) : (
@@ -340,56 +355,61 @@ const AttendanceHistoryGroupSection: React.FC<AttendanceHistoryGroupSectionProps
           {attendanceSessions.map((session, sIdx) => (
             <div key={session.key} className={sIdx > 0 ? 'mt-6' : ''}>
               <EntrySessionSeparator label={session.label} time={session.time} />
-              <div className="overflow-x-auto mobile-scroll-table sm:-mx-2 sm:px-2">
-                <table className="w-full sm:min-w-[680px] divide-y divide-gray-100 dark:divide-[#1A1A1A] text-xs sm:text-sm">
-                  <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] shadow-xs">
+              <div className="overflow-x-auto table-scroll-container mobile-scroll-table w-full">
+                <table className="w-full divide-y divide-gray-100 dark:divide-[#1A1A1A] text-left text-[10px] xl:text-[10.5px] leading-tight font-normal">
+                  <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] shadow-xs">
                     <tr className="divide-x divide-gray-100 dark:divide-[#1A1A1A] bg-gray-50 dark:bg-[#151515]">
-                      <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] w-[30%] sm:w-[35%] px-1.5 sm:px-3 py-2 sm:py-2.5 text-left text-[9px] sm:text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400 whitespace-nowrap">
+                      <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap">
                         <SortableHeader label="STUDENT" sortKey="student" />
                       </th>
-                      <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] w-[30%] sm:w-[30%] px-1.5 sm:px-3 py-2 sm:py-2.5 text-left text-[9px] sm:text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400 whitespace-nowrap">
+                      <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap">
                         <SortableHeader label="DATE" sortKey="date" />
                       </th>
-                      <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] w-[18%] sm:w-[20%] px-1.5 sm:px-3 py-2 sm:py-2.5 text-left text-[9px] sm:text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400 whitespace-nowrap">
+                      <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap">
                         <SortableHeader label="TIME" sortKey="time" />
                       </th>
-                      <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] w-[22%] sm:w-[15%] px-1.5 sm:px-3 py-2 sm:py-2.5 text-left text-[9px] sm:text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400 whitespace-nowrap">
+                      <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap">
                         <SortableHeader label="STATUS" sortKey="status" />
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-100 bg-white dark:divide-[#1A1A1A] dark:bg-[#111111]">
+                  <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A]">
                     {session.rows.map((log) => {
                       const isPresent = log.status === 'present';
                       const formattedDate = formatDateString(log.date);
-                      const [datePart, dayPart] = formattedDate.split(' | ');
-                      const shortDatePart = datePart ? datePart.replace(/^([A-Za-z]{3})[a-z]+/, '$1') : '';
+                      const numericDate = formatNumericDate(log.date);
+                      const formattedTime = log.time_in ? formatTimeString(log.time_in) : '—';
                       return (
                         <tr
                           key={log.id}
-                          className="group divide-x divide-gray-100 dark:divide-[#1A1A1A] transition-colors hover:bg-gray-50/80 dark:hover:bg-[#151515]"
+                          className="group divide-x divide-gray-100 dark:divide-[#1A1A1A] odd:bg-white even:bg-slate-50/75 dark:odd:bg-[#0A0A0A] dark:even:bg-[#141414] transition-colors hover:bg-blue-50/40 dark:hover:bg-white/[0.04]"
                         >
-                          <td className="px-1.5 sm:px-4 py-2 sm:py-2.5 font-semibold text-gray-800 dark:text-slate-100 text-[10px] sm:text-sm leading-snug whitespace-normal sm:whitespace-nowrap break-words">
+                          <td className="px-2 py-1.5 font-semibold text-gray-900 dark:text-slate-100 whitespace-nowrap">
                             {log.user_name || studentName}
                           </td>
-                          <td className="px-1.5 sm:px-4 py-2 sm:py-2.5 text-gray-600 dark:text-slate-300 text-[10px] sm:text-xs">
-                            <span className="hidden sm:inline whitespace-nowrap">{formattedDate}</span>
-                            <span className="flex sm:hidden flex-col leading-tight">
-                              <span className="whitespace-nowrap font-medium text-gray-700 dark:text-slate-200">{shortDatePart}</span>
-                              {dayPart && (
-                                <span className="text-[9px] text-gray-400 dark:text-slate-400 whitespace-nowrap">{dayPart}</span>
-                              )}
+                          <td className="px-2 py-1.5 whitespace-nowrap">
+                            <span
+                              title={formattedDate}
+                              className="font-mono font-semibold text-gray-800 dark:text-slate-200 tabular-nums"
+                            >
+                              {numericDate}
                             </span>
                           </td>
-                          <td className="px-1.5 sm:px-4 py-2 sm:py-2.5 text-gray-700 dark:text-slate-300 whitespace-nowrap text-[10px] sm:text-xs">
-                            {log.time_in ? formatTimeString(log.time_in) : '—'}
+                          <td className="px-2 py-1.5 whitespace-nowrap">
+                            {formattedTime === '—' ? (
+                              <span className="text-gray-300 dark:text-slate-600 font-medium">—</span>
+                            ) : (
+                              <span className="font-mono font-semibold text-gray-700 dark:text-slate-200 tabular-nums">
+                                {formattedTime}
+                              </span>
+                            )}
                           </td>
-                          <td className="px-1.5 sm:px-4 py-2 sm:py-2.5 text-left whitespace-nowrap">
+                          <td className="px-2 py-1.5 text-left whitespace-nowrap">
                             <span
-                              className={`inline-flex items-center rounded-full border px-2 sm:px-2.5 py-0.5 text-[10px] sm:text-[11px] font-medium capitalize whitespace-nowrap ${
+                              className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide whitespace-nowrap ${
                                 isPresent
-                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
-                                  : 'bg-rose-50 text-rose-700 border-rose-200 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300'
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300'
+                                  : 'bg-rose-50 text-rose-700 border-rose-200 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300'
                               }`}
                             >
                               {log.status_display || (isPresent ? 'Present' : 'Absent')}
@@ -651,11 +671,14 @@ export const StudentQRAttendance: React.FC = () => {
         <div className="lg:col-span-7 flex flex-col">
           <div className="h-full flex-1 rounded-md border border-gray-200 dark:border-[#1A1A1A] bg-white dark:bg-[#111111] shadow-sm overflow-hidden flex flex-col justify-between">
             {/* Card Header */}
-            <div className="h-[52px] shrink-0 flex items-center justify-between px-5 border-b border-gray-100 dark:border-[#1A1A1A]">
-              <div>
-                <h2 className="text-sm font-bold text-gray-900 dark:text-slate-100 uppercase">
-                  {studentFirstName.toUpperCase()}'S ATTENDANCE QR CODE
+            <div className="min-h-[52px] py-2 shrink-0 flex items-center justify-between px-5 border-b border-gray-100 dark:border-[#1A1A1A]">
+              <div className="min-w-0">
+                <h2 className="text-xs sm:text-sm font-bold text-gray-900 dark:text-slate-100 uppercase leading-tight">
+                  QR CODE SA ATTENDANCE NI {studentFirstName.toUpperCase()}
                 </h2>
+                <p className="text-[10px] font-medium text-gray-500 dark:text-slate-400 leading-tight mt-0.5">
+                  {studentFirstName}'s Attendance QR Code
+                </p>
               </div>
             </div>
 
@@ -692,16 +715,22 @@ export const StudentQRAttendance: React.FC = () => {
                   </div>
 
                   {/* [small gap] */}
-                  {/* 3. MANUAL ATTENDANCE CODE: + [MANUAL ATTENDANCE CODE] + Use this 6-digit code if there are problems scanning the QR code. */}
+                  {/* 3. UNIQUE STUDENT PIN (6-DIGIT CODE) highlighted in Red + Bold Minasbate primary & smaller English below */}
                   <div className="mt-2.5 flex flex-col items-center">
-                    <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-gray-600 dark:text-slate-300">
-                      MANUAL ATTENDANCE CODE:
+                    <span className="text-[10.5px] sm:text-[11px] font-bold uppercase tracking-wider text-gray-800 dark:text-slate-200 leading-tight text-center">
+                      IMO UNIQUE STUDENT PIN (6-DIGIT CODE)
                     </span>
-                    <span className="mt-1 text-base sm:text-lg font-extrabold font-mono tracking-widest text-[var(--brand)] dark:text-blue-400 bg-white dark:bg-[#1A1A1A] px-3.5 py-1 rounded-md border border-gray-200 dark:border-[#2A2A2A] shadow-xs select-all">
+                    <span className="text-[9.5px] font-medium text-gray-500 dark:text-slate-400 leading-tight">
+                      Unique Student PIN (6-Digit Code)
+                    </span>
+                    <span className="mt-1 text-base sm:text-lg font-extrabold font-mono tracking-widest text-rose-600 dark:text-rose-400 bg-rose-50/70 dark:bg-rose-950/40 px-4 py-1 rounded-md border-2 border-rose-500/80 dark:border-rose-500/60 shadow-xs select-all">
                       {user?.id ? getStudentManualCode(String(user.id)) : '------'}
                     </span>
-                    <p className="text-[10px] text-gray-400 dark:text-slate-500 text-center mt-1.5 max-w-[280px] leading-tight">
-                      Use this 6-digit code if there are problems scanning the QR code.
+                    <p className="text-[10.5px] font-bold text-gray-800 dark:text-slate-200 text-center mt-2 max-w-[300px] leading-snug">
+                      {PIN_HELPER_GUIDE.mb}
+                    </p>
+                    <p className="text-[9.5px] text-gray-500 dark:text-slate-400 text-center mt-0.5 max-w-[300px] leading-snug">
+                      {PIN_HELPER_GUIDE.en}
                     </p>
                   </div>
                 </div>
@@ -715,8 +744,11 @@ export const StudentQRAttendance: React.FC = () => {
                     className="inline-flex items-center justify-center gap-1.5 rounded-md bg-[var(--brand)] px-3.5 sm:px-4 py-2 text-xs font-bold text-white hover:bg-[var(--brand-dark)] transition shadow-xs disabled:opacity-60 cursor-pointer whitespace-nowrap"
                     title="Export Student Attendance QR Code"
                   >
-                    <Download className="w-3.5 h-3.5 text-white" />
-                    <span>Export QR Code</span>
+                    <Download className="w-3.5 h-3.5 text-white shrink-0" />
+                    <span className="flex flex-col items-start leading-tight text-left">
+                      <span className="text-[11px] font-bold">I-export an QR Code</span>
+                      <span className="text-[9px] font-medium text-white/85">Export QR Code</span>
+                    </span>
                   </button>
                 </div>
               </div>
@@ -728,11 +760,14 @@ export const StudentQRAttendance: React.FC = () => {
         <div className="lg:col-span-5 flex flex-col">
           <div className="flex flex-1 h-full min-h-[340px] sm:min-h-[400px] flex-col rounded-md border border-gray-200 dark:border-[#1A1A1A] bg-white dark:bg-[#111111] shadow-sm overflow-hidden">
             {/* Feed Header */}
-            <div className="h-[52px] shrink-0 flex items-center justify-between px-4 sm:px-5 border-b border-gray-100 dark:border-[#1A1A1A]">
-              <div>
-                <h3 className="font-bold text-gray-900 dark:text-slate-100 text-xs sm:text-sm uppercase">
-                  {studentFirstName}'S RECENT SCANS
+            <div className="min-h-[52px] py-2 shrink-0 flex items-center justify-between px-4 sm:px-5 border-b border-gray-100 dark:border-[#1A1A1A]">
+              <div className="min-w-0">
+                <h3 className="font-bold text-gray-900 dark:text-slate-100 text-xs sm:text-sm uppercase leading-tight">
+                  MGA BAG-O NA ATTENDANCE NI {studentFirstName.toUpperCase()}
                 </h3>
+                <p className="text-[10px] font-medium text-gray-500 dark:text-slate-400 leading-tight mt-0.5">
+                  {studentFirstName}'s Recent Scans
+                </p>
               </div>
               <div>
                 <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-gray-100 dark:bg-[#1A1A1A] px-1.5 py-0.5 text-[10px] font-extrabold text-gray-700 dark:text-slate-300">
@@ -761,12 +796,15 @@ export const StudentQRAttendance: React.FC = () => {
                     <UserCheck className="w-5 h-5 sm:w-6 sm:h-6 text-gray-300 dark:text-slate-600 stroke-[1.5]" />
                   </div>
                   <div>
-                    <p className="text-xs font-medium text-gray-400 dark:text-slate-400 text-center">
+                    <p className="text-xs font-bold text-gray-700 dark:text-slate-200 text-center">
+                      Makikita didi an imo mga attendance check-in.
+                    </p>
+                    <p className="text-[10.5px] font-medium text-gray-400 dark:text-slate-400 text-center mt-0.5">
                       Your QR check-in records will appear here
                     </p>
                   </div>
-                  <p className="text-[11px] text-gray-300 dark:text-slate-500 font-medium">
-                    Present your QR pass to your tutor to record attendance
+                  <p className="text-[10.5px] text-gray-400 dark:text-slate-500 font-medium">
+                    Ipakita an imo QR pass sa imo tutor kada klase (Show your QR pass to your tutor).
                   </p>
                 </div>
               ) : (
@@ -799,35 +837,40 @@ export const StudentQRAttendance: React.FC = () => {
       {/* ── Attendance Stat Containers ─── */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         {/* TOTAL PRESENT */}
-        <div className="rounded-md border border-emerald-500/30 dark:border-emerald-500/40 bg-white p-4 min-h-[100px] flex items-center gap-3.5 dark:bg-[#111111] shadow-sm">
+        <div className="rounded-md border border-emerald-500/30 dark:border-emerald-500/40 bg-white p-4 min-h-[108px] flex items-center gap-3.5 dark:bg-[#111111] shadow-sm">
           <Check className="w-6 h-6 text-emerald-600 dark:text-emerald-400 shrink-0" strokeWidth={3} />
           <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">TOTAL PRESENT</p>
-            <p className="text-2xl sm:text-3xl font-black text-emerald-900 dark:text-emerald-100 mt-0.5 tracking-tight">
+            <p className="text-[10.5px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 leading-tight">KABUG-USAN NA PRESENT</p>
+            <p className="text-[9.5px] font-medium text-gray-500 dark:text-slate-400 leading-tight">Total Present</p>
+            <p className="text-2xl sm:text-3xl font-black text-emerald-900 dark:text-emerald-100 mt-1 tracking-tight">
               <AnimatedCounter value={totalPresent} />
             </p>
-            <p className="mt-0.5 text-xs font-normal text-gray-500 dark:text-slate-400">{studentFirstName}'s total present records</p>
+            <p className="mt-1 text-[11px] font-bold text-gray-700 dark:text-slate-200 leading-snug">Mga adlaw na naka-attend si {studentFirstName}</p>
+            <p className="text-[10px] font-normal text-gray-500 dark:text-slate-400 leading-snug">{studentFirstName}'s total present records</p>
           </div>
         </div>
 
         {/* TOTAL ABSENCES */}
-        <div className="rounded-md border border-rose-500/30 dark:border-rose-500/40 bg-white p-4 min-h-[100px] flex items-center gap-3.5 dark:bg-[#111111] shadow-sm">
+        <div className="rounded-md border border-rose-500/30 dark:border-rose-500/40 bg-white p-4 min-h-[108px] flex items-center gap-3.5 dark:bg-[#111111] shadow-sm">
           <X className="w-6 h-6 text-rose-600 dark:text-rose-400 shrink-0" strokeWidth={3} />
           <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">TOTAL ABSENCES</p>
-            <p className="text-2xl sm:text-3xl font-black text-rose-900 dark:text-rose-100 mt-0.5 tracking-tight">
+            <p className="text-[10.5px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-400 leading-tight">KABUG-USAN NA ABSENT</p>
+            <p className="text-[9.5px] font-medium text-gray-500 dark:text-slate-400 leading-tight">Total Absences</p>
+            <p className="text-2xl sm:text-3xl font-black text-rose-900 dark:text-rose-100 mt-1 tracking-tight">
               <AnimatedCounter value={totalAbsent} />
             </p>
-            <p className="mt-0.5 text-xs font-normal text-gray-500 dark:text-slate-400">{studentFirstName}'s total absent records</p>
+            <p className="mt-1 text-[11px] font-bold text-gray-700 dark:text-slate-200 leading-snug">Mga adlaw na wara maka-attend si {studentFirstName}</p>
+            <p className="text-[10px] font-normal text-gray-500 dark:text-slate-400 leading-snug">{studentFirstName}'s total absent records</p>
           </div>
         </div>
 
         {/* AVERAGE ATTENDANCE RATE */}
-        <div className="rounded-md border border-gray-200 bg-white p-4 min-h-[100px] flex flex-col justify-center dark:border-[#1A1A1A] dark:bg-[#111111] shadow-sm">
+        <div className="rounded-md border border-gray-200 bg-white p-4 min-h-[108px] flex flex-col justify-center dark:border-[#1A1A1A] dark:bg-[#111111] shadow-sm">
           <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-gray-900 dark:text-slate-100">AVERAGE ATTENDANCE RATE</p>
+            <p className="text-[10.5px] font-bold uppercase tracking-wider text-gray-900 dark:text-slate-100 leading-tight">AVERAGE NA ATTENDANCE</p>
+            <p className="text-[9.5px] font-medium text-gray-500 dark:text-slate-400 leading-tight">Average Attendance Rate</p>
             <p
-              className={`text-2xl sm:text-3xl font-black mt-0.5 tracking-tight ${
+              className={`text-2xl sm:text-3xl font-black mt-1 tracking-tight ${
                 !hasAttendanceData
                   ? 'text-gray-900 dark:text-slate-100'
                   : getAttendanceRiskTextClass(attendanceRate)
@@ -835,7 +878,8 @@ export const StudentQRAttendance: React.FC = () => {
             >
               {hasAttendanceData ? <AnimatedCounter value={attendanceRate} decimals={attendanceRate % 1 !== 0 ? 1 : 0} suffix="%" /> : '—'}
             </p>
-            <p className="mt-0.5 text-xs font-normal text-gray-500 dark:text-slate-400">{studentFirstName}'s average attendance rate</p>
+            <p className="mt-1 text-[11px] font-bold text-gray-700 dark:text-slate-200 leading-snug">Kabug-usan na porsyento san attendance ni {studentFirstName}</p>
+            <p className="text-[10px] font-normal text-gray-500 dark:text-slate-400 leading-snug">{studentFirstName}'s average attendance rate</p>
           </div>
         </div>
       </div>
@@ -844,12 +888,12 @@ export const StudentQRAttendance: React.FC = () => {
       <div className="mt-2.5 sm:mt-4 rounded-md border border-gray-200 dark:border-[#1A1A1A] bg-white dark:bg-[#111111] shadow-sm relative">
         {/* Section Header with Period Toggle */}
         <div className="flex items-center justify-between gap-2 px-3 sm:px-5 py-2.5 sm:py-3.5 border-b border-gray-100 dark:border-[#1A1A1A] min-w-0">
-          <div className="min-w-0 flex-1 truncate">
-            <h3 className="font-bold text-gray-900 dark:text-slate-100 text-[10px] sm:text-sm tracking-tight uppercase whitespace-nowrap truncate">
-              {studentFirstName}'S ATTENDANCE HISTORY
+          <div className="min-w-0 flex-1">
+            <h3 className="font-bold text-gray-900 dark:text-slate-100 text-[10.5px] sm:text-sm tracking-tight uppercase whitespace-nowrap truncate leading-tight">
+              HISTORIA SAN ATTENDANCE NI {studentFirstName.toUpperCase()}
             </h3>
-            <p className="mt-0.5 text-[10px] sm:text-xs font-medium text-gray-500 dark:text-slate-400 truncate">
-              <AnimatedCounter value={currentRecordsCount} /> Record{currentRecordsCount !== 1 ? 's' : ''}
+            <p className="text-[9.5px] sm:text-[10.5px] font-medium text-gray-500 dark:text-slate-400 truncate leading-tight mt-0.5">
+              {studentFirstName}'s Attendance History · <AnimatedCounter value={currentRecordsCount} /> Record{currentRecordsCount !== 1 ? 's' : ''}
             </p>
           </div>
 
@@ -892,13 +936,13 @@ export const StudentQRAttendance: React.FC = () => {
               <span>{logsError}</span>
             </div>
           ) : (displayedHistory.length === 0 && !(viewMode === 'week' && groupedHistory.length > 0)) ? (
-            <div className="flex flex-col items-center gap-2 py-12 text-center">
+            <div className="flex flex-col items-center gap-1.5 py-12 text-center">
               <CalendarDays className="w-10 h-10 text-gray-200 dark:text-gray-700" />
-              <p className="text-sm font-semibold text-gray-500 dark:text-slate-400">
-                No attendance records yet
+              <p className="text-sm font-bold text-gray-700 dark:text-slate-200">
+                Wara pa sin record san attendance.
               </p>
               <p className="text-xs text-gray-400 dark:text-slate-500">
-                Records will appear once attendance is logged for you
+                No attendance records yet — records will appear once attendance is logged for you.
               </p>
             </div>
           ) : (

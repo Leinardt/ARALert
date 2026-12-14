@@ -19,7 +19,7 @@ import {
   getScoreRiskTextClass,
   type CompositeTrendPoint,
 } from '../../utils/analyticsHelpers';
-import { RISK_THRESHOLDS } from '../../config/academicConfig';
+import { RISK_THRESHOLDS, getRiskThresholds } from '../../config/academicConfig';
 import { formatChartPeriodRange } from '../../utils/studentFormatters';
 import {
   getCurrentSemesterMilestone,
@@ -172,6 +172,14 @@ const InteractiveStudentChart: React.FC<{ data: StudentChartPoint[]; trendFilter
                 opacity: 1;
               }
             }
+            @keyframes sweepLineClip {
+              0% {
+                transform: scaleX(0);
+              }
+              100% {
+                transform: scaleX(1);
+              }
+            }
             @keyframes popMarker {
               0% {
                 opacity: 0;
@@ -186,10 +194,8 @@ const InteractiveStudentChart: React.FC<{ data: StudentChartPoint[]; trendFilter
                 transform: scale(1);
               }
             }
-            .chart-line-trace {
-              stroke-dasharray: 1000;
-              stroke-dashoffset: 1000;
-              animation: traceLine 1.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+            .chart-line-sweep {
+              animation: sweepLineClip 1.45s cubic-bezier(0.22, 1, 0.36, 1) both;
             }
             .chart-area-reveal {
               opacity: 0;
@@ -202,11 +208,10 @@ const InteractiveStudentChart: React.FC<{ data: StudentChartPoint[]; trendFilter
               animation: popMarker 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
             }
             @media (prefers-reduced-motion: reduce) {
-              .chart-line-trace,
+              .chart-line-sweep,
               .chart-area-reveal,
               .chart-marker-pop {
                 animation: none !important;
-                stroke-dashoffset: 0 !important;
                 opacity: 1 !important;
                 transform: none !important;
               }
@@ -337,33 +342,41 @@ const InteractiveStudentChart: React.FC<{ data: StudentChartPoint[]; trendFilter
             );
             return (
               <>
-                {segments.map((seg, segIdx) => (
-                  <g key={`student-seg-${segIdx}`}>
-                    <path d={seg.areaD} fill={seg.color} fillOpacity="0.09" className="chart-area-reveal" />
-                    <path
-                      pathLength={1000}
-                      d={seg.d}
-                      fill="none"
-                      stroke={seg.color}
-                      strokeWidth="5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      opacity="0.22"
-                      filter="url(#studentHomeChartGlow)"
-                      className="chart-line-trace"
-                    />
-                    <path
-                      pathLength={1000}
-                      d={seg.d}
-                      fill="none"
-                      stroke={seg.color}
-                      strokeWidth="2.75"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className="chart-line-trace"
-                    />
-                  </g>
-                ))}
+                <clipPath id="student-home-line-clip">
+                  <rect
+                    x={paddingLeft - 12}
+                    y={paddingTop - 20}
+                    width={chartW + 24}
+                    height={chartH + 40}
+                    className="chart-line-sweep"
+                    style={{ transformOrigin: `${paddingLeft - 12}px 0px` }}
+                  />
+                </clipPath>
+                <g clipPath="url(#student-home-line-clip)">
+                  {segments.map((seg, segIdx) => (
+                    <g key={`student-seg-${segIdx}`}>
+                      <path d={seg.areaD} fill={seg.color} fillOpacity="0.09" className="chart-area-reveal" />
+                      <path
+                        d={seg.d}
+                        fill="none"
+                        stroke={seg.color}
+                        strokeWidth="5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        opacity="0.22"
+                        filter="url(#studentHomeChartGlow)"
+                      />
+                      <path
+                        d={seg.d}
+                        fill="none"
+                        stroke={seg.color}
+                        strokeWidth="2.75"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </g>
+                  ))}
+                </g>
 
                 {/* Animated data point markers */}
                 {validPoints.map((p, idx) => {
@@ -663,6 +676,106 @@ export const StudentHome: React.FC = () => {
   // Student Risk Tier
   const studentRiskTier = studentStat?.riskTier || (profile?.computed_risk_level === 'high' ? 'High' : (profile?.computed_risk_level === 'moderate' || profile?.computed_risk_level === 'medium') ? 'Moderate' : 'Low');
 
+  // Dynamic bilingual progress narratives (Minasbate/Bikol primary + English beneath)
+  const progressNarratives = useMemo(() => {
+    const thresholds = getRiskThresholds();
+    const presentDays = studentStat?.presentDays ?? 0;
+    const totalDays = studentStat?.totalDays ?? currentStudentAttendance.length;
+    const scoreCount = studentStat?.scoreCount ?? 0;
+    const activityWord = scoreCount === 1 ? 'activity' : 'activities';
+
+    let attendanceText: { bikol: string; english: string };
+    if (currentStudentAttendance.length === 0) {
+      attendanceText = {
+        bikol: 'Wara pa sin naka-record na attendance sa klase.',
+        english: 'No class attendance has been recorded yet.',
+      };
+    } else if (avgAttendance >= thresholds.lowMinComposite) {
+      attendanceText = {
+        bikol: `Maayo an imo attendance (${presentDays} sa ${totalDays} na klase). Padayon lang!`,
+        english: `Your attendance is strong (present in ${presentDays} of ${totalDays} sessions). Keep it up!`,
+      };
+    } else if (avgAttendance > thresholds.highAttendanceGate) {
+      attendanceText = {
+        bikol: `Tama-tama an imo attendance (${presentDays} sa ${totalDays} na klase), pero kailangan pa dagdagan.`,
+        english: `Your attendance is fair (${presentDays} of ${totalDays} sessions) — try not to miss class.`,
+      };
+    } else {
+      attendanceText = {
+        bikol: `Hababa an imo attendance (${presentDays} sa ${totalDays} na klase). Mag-attend pirmi para makabawi.`,
+        english: `Your attendance is low (${presentDays} of ${totalDays} sessions). Attend regularly to catch up.`,
+      };
+    }
+
+    let scoreText: { bikol: string; english: string };
+    const scoreScopeBikol = scoreCount > 0 ? `sa ${scoreCount} na activity` : 'sa imo mga activity';
+    const scoreScopeEnglish = scoreCount > 0 ? `across ${scoreCount} ${activityWord}` : 'in your activities';
+    if (!hasScoreData) {
+      scoreText = {
+        bikol: 'Wara pa sin naka-record na score sa mga activity.',
+        english: 'No activity scores have been recorded yet.',
+      };
+    } else if (avgScore >= thresholds.lowMinComposite) {
+      scoreText = {
+        bikol: `Maayo an imo mga score ${scoreScopeBikol}. Padayon lang!`,
+        english: `Your scores ${scoreScopeEnglish} are doing well. Keep it up!`,
+      };
+    } else if (avgScore >= thresholds.moderateMinComposite) {
+      scoreText = {
+        bikol: `Tama-tama an imo mga score ${scoreScopeBikol}, pero pwede pa pataason.`,
+        english: `Your scores ${scoreScopeEnglish} are moderate and can still improve.`,
+      };
+    } else {
+      scoreText = {
+        bikol: `Hababa an imo mga score ${scoreScopeBikol}. Mag-praktis pa kag mangayo bulig sa tutor.`,
+        english: `Your scores ${scoreScopeEnglish} need attention. Practice more and ask your tutor for help.`,
+      };
+    }
+
+    let overallText: { bikol: string; english: string };
+    if (!hasCompositeData) {
+      overallText = {
+        bikol: 'Wara pa sin kabug-usan na progreso kay wara pa sin attendance kag score.',
+        english: 'No overall progress yet — waiting for attendance and score records.',
+      };
+    } else if (studentRiskTier === 'Low') {
+      overallText = {
+        bikol: 'Maayo an imo kabug-usan na progreso sa attendance kag mga activity.',
+        english: 'Your overall progress across attendance and scores is on track.',
+      };
+    } else if (studentRiskTier === 'Moderate' || studentRiskTier === 'Medium') {
+      overallText = {
+        bikol: 'Tama-tama an imo kabug-usan na progreso — bantayan an attendance kag mga score.',
+        english: 'Your overall progress is moderate — keep watching your attendance and scores.',
+      };
+    } else if (
+      compositeRating >= thresholds.moderateMinComposite &&
+      currentStudentAttendance.length > 0 &&
+      avgAttendance <= thresholds.highAttendanceGate
+    ) {
+      overallText = {
+        bikol: 'Nasa High Risk an imo kabug-usan na progreso tungod sa hababa na attendance.',
+        english: 'Your overall standing is at High Risk due to low attendance.',
+      };
+    } else {
+      overallText = {
+        bikol: 'Kinahanglan san dugang na suporta an imo kabug-usan na progreso para makabawi.',
+        english: 'Your overall progress needs extra support to help you catch up.',
+      };
+    }
+
+    return { attendance: attendanceText, score: scoreText, overall: overallText };
+  }, [
+    studentStat,
+    currentStudentAttendance.length,
+    avgAttendance,
+    hasScoreData,
+    avgScore,
+    hasCompositeData,
+    studentRiskTier,
+    compositeRating,
+  ]);
+
   // ── Performance Trend Data (10 days / 6 weeks / 6 months) ───────────────────
   const last4WeeksData = useMemo(() => {
     if (!user) return [];
@@ -788,7 +901,10 @@ export const StudentHome: React.FC = () => {
           }`}
         >
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-widest text-gray-900/70 dark:text-white/70">
+            <p className="text-[10.5px] font-bold uppercase tracking-wider text-gray-900/80 dark:text-white/85 leading-tight">
+              Presente na Risk Level ni {studentFirstName}
+            </p>
+            <p className="text-[9.5px] font-medium text-gray-500 dark:text-slate-400 leading-tight mt-0.5">
               {studentFirstName}'s Current Risk Level
             </p>
             <p
@@ -807,48 +923,88 @@ export const StudentHome: React.FC = () => {
             {studentRiskTier === 'High' ? (
               <>
                 {studentStat && studentStat.compositeScore >= RISK_THRESHOLDS.moderateMinComposite && studentStat.attendanceRate <= RISK_THRESHOLDS.highAttendanceGate && (
-                  <span className="inline-flex items-center rounded bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-800 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-200 leading-snug">
-                    Despite current composite rating, student is marked high risk due to the attendance rate being {RISK_THRESHOLDS.highAttendanceGate}% or less.
-                  </span>
+                  <div className="rounded bg-rose-50 px-2.5 py-1 text-rose-800 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-200 leading-snug">
+                    <p className="text-[11px] font-bold">
+                      Nasa High Risk ka kay {RISK_THRESHOLDS.highAttendanceGate}% o mas hababa an imo attendance.
+                    </p>
+                    <p className="text-[10px] opacity-80">
+                      Marked High Risk because attendance is {RISK_THRESHOLDS.highAttendanceGate}% or lower.
+                    </p>
+                  </div>
                 )}
                 {(studentStat?.neededPresentAttendance ?? 0) > 0 && (
-                  <span className="inline-flex items-center rounded bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-300">
-                    Need +{studentStat?.neededPresentAttendance} more Present records to improve risk level
-                  </span>
+                  <div className="rounded bg-rose-50 px-2.5 py-1 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-300 leading-snug">
+                    <p className="text-[11px] font-bold">
+                      Kinahanglan pa san +{studentStat?.neededPresentAttendance} na Present sa klase para tumaas an imo standing.
+                    </p>
+                    <p className="text-[10px] opacity-80">
+                      Attend +{studentStat?.neededPresentAttendance} more class sessions to improve your standing.
+                    </p>
+                  </div>
                 )}
                 {(studentStat?.neededPassedScores ?? 0) > 0 && (
-                  <span className="inline-flex items-center rounded bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-300">
-                    Need +{studentStat?.neededPassedScores} more Passed records to improve risk level
-                  </span>
+                  <div className="rounded bg-rose-50 px-2.5 py-1 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-300 leading-snug">
+                    <p className="text-[11px] font-bold">
+                      Kinahanglan pa san +{studentStat?.neededPassedScores} na pasado na activity para tumaas an imo standing.
+                    </p>
+                    <p className="text-[10px] opacity-80">
+                      Pass +{studentStat?.neededPassedScores} more activities to improve your standing.
+                    </p>
+                  </div>
                 )}
                 {(studentStat?.neededPresentAttendance ?? 0) === 0 && (studentStat?.neededPassedScores ?? 0) === 0 && (
-                  <span className="inline-flex items-center rounded bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-300">
-                    Need +1 more Passed record to improve risk level
-                  </span>
+                  <div className="rounded bg-rose-50 px-2.5 py-1 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-300 leading-snug">
+                    <p className="text-[11px] font-bold">
+                      Kinahanglan pa san +1 na pasado na activity para tumaas an imo standing.
+                    </p>
+                    <p className="text-[10px] opacity-80">
+                      Pass +1 more activity to improve your standing.
+                    </p>
+                  </div>
                 )}
               </>
             ) : (studentRiskTier === 'Moderate' || studentRiskTier === 'Medium') ? (
               <>
                 {(studentStat?.neededPresentAttendance ?? 0) > 0 && (
-                  <span className="inline-flex items-center rounded bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 border border-amber-200 dark:bg-amber-950/30 dark:border-amber-900/40 dark:text-amber-300">
-                    Need +{studentStat?.neededPresentAttendance} more Present records to improve risk level
-                  </span>
+                  <div className="rounded bg-amber-50 px-2.5 py-1 text-amber-800 border border-amber-200 dark:bg-amber-950/30 dark:border-amber-900/40 dark:text-amber-300 leading-snug">
+                    <p className="text-[11px] font-bold">
+                      Kinahanglan pa san +{studentStat?.neededPresentAttendance} na Present sa klase para tumaas an imo standing.
+                    </p>
+                    <p className="text-[10px] opacity-80">
+                      Attend +{studentStat?.neededPresentAttendance} more class sessions to reach Low Risk.
+                    </p>
+                  </div>
                 )}
                 {(studentStat?.neededPassedScores ?? 0) > 0 && (
-                  <span className="inline-flex items-center rounded bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 border border-amber-200 dark:bg-amber-950/30 dark:border-amber-900/40 dark:text-amber-300">
-                    Need +{studentStat?.neededPassedScores} more Passed records to improve risk level
-                  </span>
+                  <div className="rounded bg-amber-50 px-2.5 py-1 text-amber-800 border border-amber-200 dark:bg-amber-950/30 dark:border-amber-900/40 dark:text-amber-300 leading-snug">
+                    <p className="text-[11px] font-bold">
+                      Kinahanglan pa san +{studentStat?.neededPassedScores} na pasado na activity para tumaas an imo standing.
+                    </p>
+                    <p className="text-[10px] opacity-80">
+                      Pass +{studentStat?.neededPassedScores} more activities to reach Low Risk.
+                    </p>
+                  </div>
                 )}
                 {(studentStat?.neededPresentAttendance ?? 0) === 0 && (studentStat?.neededPassedScores ?? 0) === 0 && (
-                  <span className="inline-flex items-center rounded bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 border border-amber-200 dark:bg-amber-950/30 dark:border-amber-900/40 dark:text-amber-300">
-                    Moderate Standing (On Track)
-                  </span>
+                  <div className="rounded bg-amber-50 px-2.5 py-1 text-amber-800 border border-amber-200 dark:bg-amber-950/30 dark:border-amber-900/40 dark:text-amber-300 leading-snug">
+                    <p className="text-[11px] font-bold">
+                      Padayon lang! Bantayan an imo attendance kag mga scores.
+                    </p>
+                    <p className="text-[10px] opacity-80">
+                      Moderate standing — keep watching your attendance and scores.
+                    </p>
+                  </div>
                 )}
               </>
             ) : (
-              <span className="inline-flex items-center rounded bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 border border-emerald-200 dark:bg-emerald-950/30 dark:border-emerald-900/40 dark:text-emerald-300">
-                On Track (Safe Standing)
-              </span>
+              <div className="rounded bg-emerald-50 px-2.5 py-1 text-emerald-800 border border-emerald-200 dark:bg-emerald-950/30 dark:border-emerald-900/40 dark:text-emerald-300 leading-snug">
+                <p className="text-[11px] font-bold">
+                  Maayo an imo performance! Padayon lang sa pag-eskwela.
+                </p>
+                <p className="text-[10px] opacity-80">
+                  On track — you are doing well in your ARAL classes.
+                </p>
+              </div>
             )}
             {liveCustomRemark.trim() && (
               <span className="inline-flex flex-wrap items-baseline rounded bg-blue-50/90 dark:bg-blue-950/35 px-2 py-0.5 text-[11px] text-blue-900 dark:text-blue-200 border border-blue-200 dark:border-blue-900/50 leading-snug">
@@ -859,15 +1015,20 @@ export const StudentHome: React.FC = () => {
           </div>
         </Link>
 
-        {/* 3 Secondary metrics stacked */}
+        {/* 3 Secondary progress narratives stacked */}
         <div className="flex flex-col divide-y divide-gray-100 dark:divide-[#1A1A1A] rounded-md border border-gray-200 dark:border-[#1A1A1A] bg-white dark:bg-[#111111] overflow-hidden w-full min-w-0 max-w-full shadow-sm">
           <Link
             to="/student/attendance"
-            className="flex items-center justify-between px-3.5 sm:px-4 py-3 min-h-[44px] hover:bg-gray-50/60 dark:hover:bg-white/[0.03] transition-colors focus-visible:outline-none focus-visible:ring-inset focus-visible:ring-1 focus-visible:ring-[var(--brand)] min-w-0"
+            className="flex-1 flex items-center justify-between gap-3 px-3.5 sm:px-4 py-2.5 min-h-[52px] hover:bg-gray-50/60 dark:hover:bg-white/[0.03] transition-colors focus-visible:outline-none focus-visible:ring-inset focus-visible:ring-1 focus-visible:ring-[var(--brand)] min-w-0"
           >
-            <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-slate-500 truncate mr-2">
-              Average Attendance Rate
-            </p>
+            <div className="min-w-0 flex-1 leading-snug">
+              <p className="text-[11px] sm:text-xs font-bold text-gray-800 dark:text-slate-100">
+                {progressNarratives.attendance.bikol}
+              </p>
+              <p className="text-[10px] text-gray-500 dark:text-slate-400 mt-0.5">
+                {progressNarratives.attendance.english}
+              </p>
+            </div>
             <p
               className={`text-base sm:text-xl font-black shrink-0 tracking-tight ${currentStudentAttendance.length === 0
                   ? 'text-gray-400 dark:text-slate-500'
@@ -880,11 +1041,16 @@ export const StudentHome: React.FC = () => {
 
           <Link
             to="/student/scores"
-            className="flex items-center justify-between px-3.5 sm:px-4 py-3 min-h-[44px] hover:bg-gray-50/60 dark:hover:bg-white/[0.03] transition-colors focus-visible:outline-none focus-visible:ring-inset focus-visible:ring-1 focus-visible:ring-[var(--brand)] min-w-0"
+            className="flex-1 flex items-center justify-between gap-3 px-3.5 sm:px-4 py-2.5 min-h-[52px] hover:bg-gray-50/60 dark:hover:bg-white/[0.03] transition-colors focus-visible:outline-none focus-visible:ring-inset focus-visible:ring-1 focus-visible:ring-[var(--brand)] min-w-0"
           >
-            <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-slate-500 truncate mr-2">
-              Average Score Rate
-            </p>
+            <div className="min-w-0 flex-1 leading-snug">
+              <p className="text-[11px] sm:text-xs font-bold text-gray-800 dark:text-slate-100">
+                {progressNarratives.score.bikol}
+              </p>
+              <p className="text-[10px] text-gray-500 dark:text-slate-400 mt-0.5">
+                {progressNarratives.score.english}
+              </p>
+            </div>
             <p
               className={`text-base sm:text-xl font-black shrink-0 tracking-tight ${!hasScoreData
                   ? 'text-gray-400 dark:text-slate-500'
@@ -897,19 +1063,20 @@ export const StudentHome: React.FC = () => {
 
           <Link
             to="/student/analytics"
-            className="flex items-center justify-between px-3.5 sm:px-4 py-3 min-h-[44px] hover:bg-gray-50/60 dark:hover:bg-white/[0.03] transition-colors focus-visible:outline-none focus-visible:ring-inset focus-visible:ring-1 focus-visible:ring-[var(--brand)] min-w-0"
+            className="flex-1 flex items-center justify-between gap-3 px-3.5 sm:px-4 py-2.5 min-h-[52px] hover:bg-gray-50/60 dark:hover:bg-white/[0.03] transition-colors focus-visible:outline-none focus-visible:ring-inset focus-visible:ring-1 focus-visible:ring-[var(--brand)] min-w-0"
           >
-            <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-slate-500 truncate mr-2">
-              Composite Rating
-            </p>
+            <div className="min-w-0 flex-1 leading-snug">
+              <p className="text-[11px] sm:text-xs font-bold text-gray-800 dark:text-slate-100">
+                {progressNarratives.overall.bikol}
+              </p>
+              <p className="text-[10px] text-gray-500 dark:text-slate-400 mt-0.5">
+                {progressNarratives.overall.english}
+              </p>
+            </div>
             <p
               className={`text-base sm:text-xl font-black shrink-0 tracking-tight ${!hasCompositeData
                   ? 'text-gray-400 dark:text-slate-500'
-                  : compositeRating >= RISK_THRESHOLDS.lowMinComposite
-                    ? 'text-risk-low'
-                    : compositeRating >= RISK_THRESHOLDS.moderateMinComposite
-                      ? 'text-risk-moderate'
-                      : 'text-risk-high'
+                  : getScoreRiskTextClass(compositeRating)
                 }`}
             >
               {!hasCompositeData ? '—' : <AnimatedCounter value={compositeRating} decimals={1} suffix="%" />}
@@ -925,9 +1092,14 @@ export const StudentHome: React.FC = () => {
           <div className="flex flex-col gap-2 sm:gap-1.5 shrink-0 pb-2.5 sm:pb-3 border-b border-gray-100 dark:border-[#1A1A1A] min-w-0">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 min-w-0">
               <div className="flex items-center justify-between gap-1.5 sm:gap-2 min-w-0 sm:flex-1">
-                <h3 className="text-[11px] sm:text-sm font-bold text-gray-900 dark:text-slate-100 uppercase tracking-tight truncate" title={`${studentFirstName}'s Performance Trend`}>
-                  {studentFirstName}'s Performance Trend
-                </h3>
+                <div className="min-w-0">
+                  <h3 className="text-[11px] sm:text-sm font-bold text-gray-900 dark:text-slate-100 uppercase tracking-tight truncate leading-tight" title={`Pag-uswag san Performance ni ${studentFirstName} — ${studentFirstName}'s Performance Trend`}>
+                    Pag-uswag san Performance ni {studentFirstName}
+                  </h3>
+                  <p className="text-[9.5px] sm:text-[10px] font-medium text-gray-500 dark:text-slate-400 truncate leading-tight">
+                    {studentFirstName}'s Performance Trend
+                  </p>
+                </div>
                 {/* Mobile Legend Row (< 640px) inline with Chart Name */}
                 <div className="flex sm:hidden items-center gap-1.5 shrink-0 whitespace-nowrap text-[9px] font-semibold">
                   <div className="flex items-center gap-1 text-gray-600 dark:text-slate-300 whitespace-nowrap">
@@ -997,13 +1169,13 @@ export const StudentHome: React.FC = () => {
               {last4WeeksData.length > 0 ? (
                 <InteractiveStudentChart data={last4WeeksData} trendFilter={trendFilter} />
               ) : (
-                <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-4 text-center select-none">
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 px-4 text-center select-none">
                   <BarChart2 className="w-8 h-8 text-gray-200 dark:text-gray-700" />
-                  <p className="text-xs font-semibold text-gray-400 dark:text-slate-500">
-                    No score records submitted yet
+                  <p className="text-xs font-bold text-gray-500 dark:text-slate-300">
+                    Wara pa sin naka-record na score.
                   </p>
-                  <p className="text-[11px] text-gray-300 dark:text-slate-600">
-                    Data will appear once scores and attendance are logged for your assessments
+                  <p className="text-[10.5px] text-gray-400 dark:text-slate-500">
+                    No score records submitted yet — data will appear once scores and attendance are logged.
                   </p>
                 </div>
               )}
@@ -1013,7 +1185,8 @@ export const StudentHome: React.FC = () => {
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 shrink-0 pt-1">
               {[
                 {
-                  label: 'Highest',
+                  bikol: 'Pinakahitaas',
+                  english: 'Highest',
                   value: validTrendValues.length === 0 ? '—' : `${highestScore}%`,
                   color:
                     validTrendValues.length === 0
@@ -1021,7 +1194,8 @@ export const StudentHome: React.FC = () => {
                       : getScoreRiskTextClass(highestScore),
                 },
                 {
-                  label: 'Lowest',
+                  bikol: 'Pinakahababa',
+                  english: 'Lowest',
                   value: validTrendValues.length === 0 ? '—' : `${lowestScore}%`,
                   color:
                     validTrendValues.length === 0
@@ -1030,29 +1204,44 @@ export const StudentHome: React.FC = () => {
                 },
               ].map((stat) => (
                 <div
-                  key={stat.label}
-                  className="bg-gray-50/80 dark:bg-[#111111] p-2.5 rounded-lg border border-gray-100 dark:border-[#1A1A1A] text-center flex flex-col justify-center"
+                  key={stat.english}
+                  className="bg-gray-50/80 dark:bg-[#111111] px-2.5 py-2 rounded-lg border border-gray-100 dark:border-[#1A1A1A] text-center flex flex-col justify-center"
                 >
-                  <p className="text-[10px] font-bold text-gray-400 dark:text-slate-500 uppercase tracking-wide">
-                    {stat.label}
+                  <p className="text-[10px] font-bold text-gray-600 dark:text-slate-300 uppercase tracking-wide leading-tight">
+                    {stat.bikol}
+                  </p>
+                  <p className="text-[9px] font-medium text-gray-400 dark:text-slate-500 leading-tight">
+                    {stat.english}
                   </p>
                   <p className={`text-base sm:text-lg font-extrabold mt-0.5 ${stat.color}`}>{stat.value}</p>
                 </div>
               ))}
 
-              <div className="bg-gray-50/80 dark:bg-[#111111] p-2.5 rounded-lg border border-gray-100 dark:border-[#1A1A1A] text-center flex flex-col justify-center">
-                <p className="text-[10px] font-bold text-gray-400 dark:text-slate-500 uppercase tracking-wide">
+              <div className="bg-gray-50/80 dark:bg-[#111111] px-2.5 py-2 rounded-lg border border-gray-100 dark:border-[#1A1A1A] text-center flex flex-col justify-center">
+                <p className="text-[10px] font-bold text-gray-600 dark:text-slate-300 uppercase tracking-wide leading-tight">
+                  Dalagan
+                </p>
+                <p className="text-[9px] font-medium text-gray-400 dark:text-slate-500 leading-tight">
                   Trend
                 </p>
-                <div className="mt-0.5">
+                <div className="mt-0.5 leading-tight">
                   {validTrendValues.length === 0 ? (
                     <span className="text-base sm:text-lg font-extrabold text-gray-400 dark:text-slate-500">—</span>
                   ) : studentTrendDir === 'up' ? (
-                    <span className="text-base sm:text-lg font-extrabold text-risk-low">Improving</span>
+                    <div className="flex flex-col items-center">
+                      <span className="text-sm sm:text-base font-extrabold text-risk-low leading-tight">Nagtaas</span>
+                      <span className="text-[9px] font-semibold text-risk-low/80 leading-tight">Improving</span>
+                    </div>
                   ) : studentTrendDir === 'down' ? (
-                    <span className="text-base sm:text-lg font-extrabold text-risk-high">Declining</span>
+                    <div className="flex flex-col items-center">
+                      <span className="text-sm sm:text-base font-extrabold text-risk-high leading-tight">Naghaba</span>
+                      <span className="text-[9px] font-semibold text-risk-high/80 leading-tight">Declining</span>
+                    </div>
                   ) : (
-                    <span className="text-base sm:text-lg font-extrabold text-gray-500 dark:text-slate-400">Stable</span>
+                    <div className="flex flex-col items-center">
+                      <span className="text-sm sm:text-base font-extrabold text-gray-600 dark:text-slate-300 leading-tight">Pareho lang</span>
+                      <span className="text-[9px] font-semibold text-gray-400 dark:text-slate-500 leading-tight">Stable</span>
+                    </div>
                   )}
                 </div>
               </div>
@@ -1061,7 +1250,10 @@ export const StudentHome: React.FC = () => {
                 to="/student/analytics#student-performance-details"
                 className="flex items-center justify-center gap-1.5 rounded-lg border border-gray-200 dark:border-[#222222] bg-gray-50 dark:bg-[#141414] px-3 py-1.5 text-xs font-semibold text-gray-700 dark:text-slate-200 hover:bg-gray-100 dark:hover:bg-[#1f1f1f] transition-all whitespace-nowrap cursor-pointer"
               >
-                <span className="whitespace-nowrap">See More</span>
+                <span className="flex flex-col items-center leading-tight">
+                  <span className="text-[11px] font-bold">Kitaa pa</span>
+                  <span className="text-[9.5px] font-medium text-gray-500 dark:text-slate-400">See More</span>
+                </span>
                 <span className="font-bold text-gray-400" aria-hidden="true">&gt;</span>
               </Link>
             </div>

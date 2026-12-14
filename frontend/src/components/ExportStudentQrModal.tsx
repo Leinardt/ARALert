@@ -7,10 +7,12 @@ import {
   getStudentManualCode,
   generateStudentQrDataUrl,
   INSTRUCTION_GUIDES,
+  PIN_HELPER_GUIDE,
   exportStudentQrToDocx,
   exportStudentQrToPdf,
   exportStudentQrToJpeg,
 } from '../utils/studentQrExportService';
+import aralertLogo from '../assets/ARALert_Logo_LIGHT.png';
 
 export interface ExportStudentQrModalProps {
   isOpen: boolean;
@@ -281,13 +283,20 @@ export const ExportStudentQrModal: React.FC<ExportStudentQrModalProps> = ({
                     }}
                     className="export-paper-sheet bg-white text-black shadow-lg border border-slate-300 rounded-none p-6 sm:p-8 select-none flex flex-col transition-all duration-200"
                   >
-                  {/* Top Header */}
+                  {/* Top Header with Blue ARALert Book Logo */}
                   <div className="text-center">
-                    <h1 className="text-2xl font-bold tracking-tight text-black" style={{ color: '#000000' }}>
-                      ARALert
-                    </h1>
+                    <div className="inline-flex items-center justify-center gap-2">
+                      <img
+                        src={aralertLogo}
+                        alt="ARALert Logo"
+                        className="w-7 h-7 object-contain shrink-0"
+                      />
+                      <h1 className="text-2xl font-bold tracking-tight" style={{ color: '#0052B7' }}>
+                        ARALert
+                      </h1>
+                    </div>
                     <p className="text-xs font-semibold text-gray-800 mt-1" style={{ color: '#1F2937' }}>
-                      Palanas National Agricultural High School • ARAL Program
+                      Palanas National Agriculture High School • ARAL Program
                     </p>
                     <div className="w-full h-[1.5px] bg-slate-200 mt-3 mb-5" style={{ backgroundColor: '#E2E8F0' }} />
                   </div>
@@ -313,18 +322,21 @@ export const ExportStudentQrModal: React.FC<ExportStudentQrModalProps> = ({
                       {displayName}
                     </h2>
 
-                    {/* Manual Attendance Code */}
+                    {/* Unique Student PIN (6-Digit Code) Highlighted in Red */}
                     <div className="mt-2.5 flex flex-col items-center">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-black" style={{ color: '#000000' }}>
-                        MANUAL ATTENDANCE CODE:
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-black" style={{ color: '#111111' }}>
+                        UNIQUE STUDENT PIN (6-DIGIT CODE):
                       </span>
-                      <div className="mt-1 px-4 py-1 border border-black rounded-none bg-white" style={{ borderColor: '#000000', backgroundColor: '#FFFFFF' }}>
-                        <span className="font-mono text-xl font-bold tracking-widest text-black" style={{ color: '#000000' }}>
+                      <div className="mt-1 px-4 py-1 border-2 rounded-none" style={{ borderColor: '#DC2626', backgroundColor: '#FEF2F2' }}>
+                        <span className="font-mono text-xl font-extrabold tracking-widest" style={{ color: '#DC2626' }}>
                           {manualCode}
                         </span>
                       </div>
-                      <p className="text-[10px] text-gray-600 mt-1.5 text-center max-w-[280px]" style={{ color: '#4B5563' }}>
-                        Use this 6-digit code if there are problems scanning the QR code.
+                      <p className="text-[10.5px] font-bold mt-1.5 text-center max-w-[340px] leading-snug" style={{ color: '#111111' }}>
+                        {PIN_HELPER_GUIDE.mb}
+                      </p>
+                      <p className="text-[9.5px] mt-0.5 text-center max-w-[340px] leading-snug" style={{ color: '#4B5563' }}>
+                        {PIN_HELPER_GUIDE.en}
                       </p>
                     </div>
                   </div>
@@ -332,7 +344,7 @@ export const ExportStudentQrModal: React.FC<ExportStudentQrModalProps> = ({
                   {/* Divider line before instructions */}
                   <div className="w-full h-[1.5px] bg-slate-200 mt-5 mb-4" style={{ backgroundColor: '#E2E8F0' }} />
 
-                  {/* Instructions & Guidelines */}
+                  {/* Instructions & Guidelines (Bold Minasbate Primary, Smaller English Below) */}
                   <div>
                     <h3 className="text-xs font-bold uppercase tracking-wider text-black mb-2.5" style={{ color: '#000000' }}>
                       INSTRUCTIONS & GUIDELINES
@@ -340,8 +352,8 @@ export const ExportStudentQrModal: React.FC<ExportStudentQrModalProps> = ({
                     <div className="space-y-2 text-[10.5px] leading-relaxed">
                       {INSTRUCTION_GUIDES.map((guide, idx) => (
                         <div key={idx} className="space-y-0.5">
-                          <p className="font-bold text-black" style={{ color: '#000000' }}>{guide.en}</p>
-                          <p className="italic text-gray-700 pl-3" style={{ color: '#374151' }}>{guide.mb}</p>
+                          <p className="font-bold text-black" style={{ color: '#000000' }}>{guide.mb}</p>
+                          <p className="text-[9.5px] pl-3" style={{ color: '#4B5563' }}>{guide.en}</p>
                         </div>
                       ))}
                     </div>

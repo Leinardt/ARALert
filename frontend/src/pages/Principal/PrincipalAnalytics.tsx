@@ -27,7 +27,7 @@ import type { Attendance, Grade, User } from '../../types';
 import { getRecentSchoolWeekdays, formatChartPeriodRange } from '../../utils/studentFormatters';
 import { buildTutorClassSections, isStudentInCohort } from '../../utils/tutorCohortHelpers';
 import { AnimatedCounter } from '../../components/AnimatedCounter';
-import { SlidingTabBar, SlidingPeriodToggle } from '../../components/SlidingTabs';
+import { SlidingPeriodToggle } from '../../components/SlidingTabs';
 
 interface ExtendedRiskRow extends StudentRiskRow {
   absentCount: number;
@@ -547,12 +547,12 @@ const TrendChart: React.FC<{
       >
         <defs>
           <style>{`
-            @keyframes traceLine {
+            @keyframes sweepLineClip {
               0% {
-                stroke-dashoffset: 1000;
+                transform: scaleX(0);
               }
               100% {
-                stroke-dashoffset: 0;
+                transform: scaleX(1);
               }
             }
             @keyframes revealArea {
@@ -580,10 +580,8 @@ const TrendChart: React.FC<{
                 transform: scale(1);
               }
             }
-            .chart-line-trace {
-              stroke-dasharray: 1000;
-              stroke-dashoffset: 1000;
-              animation: traceLine 1.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+            .chart-line-sweep {
+              animation: sweepLineClip 1.45s cubic-bezier(0.22, 1, 0.36, 1) both;
             }
             .chart-area-reveal {
               opacity: 0;
@@ -596,11 +594,10 @@ const TrendChart: React.FC<{
               animation: popMarker 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
             }
             @media (prefers-reduced-motion: reduce) {
-              .chart-line-trace,
+              .chart-line-sweep,
               .chart-area-reveal,
               .chart-marker-pop {
                 animation: none !important;
-                stroke-dashoffset: 0 !important;
                 opacity: 1 !important;
                 transform: none !important;
               }
@@ -723,35 +720,44 @@ const TrendChart: React.FC<{
               points.map((p) => ({ x: p.x, y: p.y, value: p.value })),
               paddingTop + chartH
             );
+            const clipId = `principal-trend-clip-${colorId}-${isAttendanceMetric ? 'att' : 'scr'}`;
             return (
               <>
-                {segments.map((seg, segIdx) => (
-                  <g key={`principal-trend-seg-${segIdx}`}>
-                    <path d={seg.areaD} fill={seg.color} fillOpacity="0.09" className="chart-area-reveal" />
-                    <path
-                      pathLength={1000}
-                      d={seg.d}
-                      fill="none"
-                      stroke={seg.color}
-                      strokeWidth="5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      opacity="0.22"
-                      filter={`url(#${filterId})`}
-                      className="chart-line-trace"
-                    />
-                    <path
-                      pathLength={1000}
-                      d={seg.d}
-                      fill="none"
-                      stroke={seg.color}
-                      strokeWidth="2.75"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className="chart-line-trace"
-                    />
-                  </g>
-                ))}
+                <clipPath id={clipId}>
+                  <rect
+                    x={paddingLeft - 12}
+                    y={paddingTop - 20}
+                    width={chartW + 24}
+                    height={chartH + 40}
+                    className="chart-line-sweep"
+                    style={{ transformOrigin: `${paddingLeft - 12}px 0px` }}
+                  />
+                </clipPath>
+                <g clipPath={`url(#${clipId})`}>
+                  {segments.map((seg, segIdx) => (
+                    <g key={`principal-trend-seg-${segIdx}`}>
+                      <path d={seg.areaD} fill={seg.color} fillOpacity="0.09" className="chart-area-reveal" />
+                      <path
+                        d={seg.d}
+                        fill="none"
+                        stroke={seg.color}
+                        strokeWidth="5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        opacity="0.22"
+                        filter={`url(#${filterId})`}
+                      />
+                      <path
+                        d={seg.d}
+                        fill="none"
+                        stroke={seg.color}
+                        strokeWidth="2.75"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </g>
+                  ))}
+                </g>
 
                 {/* Animated data point markers with staggered pop delays */}
                 {points.map((p, idx) => {
@@ -1792,6 +1798,8 @@ export const PrincipalAnalytics: React.FC = () => {
     const requestedTab = params.get('tab');
     if (requestedTab === 'overall' || requestedTab === 'attendance' || requestedTab === 'score') {
       setActiveAnalyticsTab(requestedTab);
+    } else {
+      setActiveAnalyticsTab('overall');
     }
   }, [location.search]);
 
@@ -2464,18 +2472,6 @@ export const PrincipalAnalytics: React.FC = () => {
         </div>
 
       </div>
-
-      {/* ── Main Tab Switcher ── */}
-      <SlidingTabBar
-        tabs={[
-          { id: 'overall', label: 'Overall' },
-          { id: 'attendance', label: 'Attendance' },
-          { id: 'score', label: 'Score' },
-        ] as const}
-        activeTab={activeAnalyticsTab}
-        onChange={setActiveAnalyticsTab}
-        ariaLabel="Analytics view"
-      />
 
       <div key={activeAnalyticsTab} className="tab-panel-enter space-y-4 sm:space-y-6">
       {/* ── Overall Tab Content ── */}

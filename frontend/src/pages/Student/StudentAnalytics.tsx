@@ -10,7 +10,7 @@ import {
   getScoreRiskTextClass,
   type StudentRiskRow,
 } from '../../utils/analyticsHelpers';
-import { isNotTakenGrade, getCompositeFormulaDescription, getRiskRangeDescriptions } from '../../config/academicConfig';
+import { isNotTakenGrade, getCompositeFormulaDescription, getRiskRangeDescriptions, getRiskThresholds } from '../../config/academicConfig';
 import {
   AlertCircle,
   ChevronLeft,
@@ -89,14 +89,56 @@ const RiskRangeInfo: React.FC<{ range: string }> = ({ range }) => (
   </span>
 );
 
+const getStudentRiskFactorBikol = (row: PerformanceRow): string => {
+  const thresholds = getRiskThresholds();
+  const tier = row.riskTier.toLowerCase();
+  const hasLowAttendance = row.totalDays > 0 && row.attendanceRate <= thresholds.highAttendanceGate;
+  const hasLowScore = row.scoreCount > 0 && row.scoreAvg < 75;
+
+  if (tier === 'high') {
+    if (hasLowAttendance && hasLowScore) {
+      return `Hababa an imo attendance (${thresholds.highAttendanceGate}% o mas hababa) kag hababa man an imo average na score.`;
+    }
+    if (hasLowAttendance) {
+      return `Hababa an imo attendance (${thresholds.highAttendanceGate}% o mas hababa), kaya nasa High Risk bisan maayo an imo score.`;
+    }
+    if (hasLowScore) {
+      return 'Hababa an imo average na score bisan regular an imo pag-attend.';
+    }
+    return 'Hababa an imo average na attendance kag score.';
+  }
+
+  if (tier === 'moderate' || tier === 'medium') {
+    const modAttendance = row.totalDays > 0 && row.attendanceRate < thresholds.lowMinComposite;
+    const modScore = row.scoreCount > 0 && row.scoreAvg < thresholds.lowMinComposite;
+    if (modAttendance && modScore) {
+      return 'Medyo hababa sa target an imo attendance kag score — kinahanglan bantayan.';
+    }
+    if (modAttendance) {
+      return 'Medyo hababa sa target an imo attendance — kinahanglan bantayan.';
+    }
+    if (modScore) {
+      return 'Medyo hababa sa target an imo average na score — kinahanglan bantayan.';
+    }
+    return 'Tama-tama an imo standing — padayon sa pagbantay.';
+  }
+
+  return 'Maayo an imo attendance kag mga score sa klase.';
+};
+
 const RiskCalculationInfo: React.FC = () => (
   <span className="group relative inline-flex items-center gap-2 rounded-full transition hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-white/5">
     <button
       type="button"
       aria-label="Show how risk is calculated"
-      className="cursor-pointer text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 outline-none"
+      className="cursor-pointer text-left outline-none leading-tight"
     >
-      HOW RISK LEVEL IS CALCULATED
+      <span className="block text-[11px] font-bold uppercase tracking-wider text-gray-700 dark:text-slate-200">
+        PAANO GINAKALKULA AN RISK LEVEL
+      </span>
+      <span className="block text-[9.5px] font-medium text-gray-500 dark:text-slate-400">
+        How Risk Level Is Calculated
+      </span>
     </button>
     <button
       type="button"
@@ -105,8 +147,13 @@ const RiskCalculationInfo: React.FC = () => (
     >
       <Info className="h-3.5 w-3.5" />
     </button>
-    <span className="pointer-events-none absolute left-0 top-full mt-2 sm:left-full sm:top-1/2 sm:mt-0 sm:ml-2 z-20 hidden w-72 sm:w-80 max-w-[calc(100vw-2rem)] sm:-translate-y-1/2 rounded-lg border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-2.5 sm:px-3 sm:py-2 text-left text-xs font-semibold leading-relaxed text-slate-800 dark:text-white shadow-lg group-hover:block group-focus-within:block">
-      {getCompositeFormulaDescription()}
+    <span className="pointer-events-none absolute left-0 top-full mt-2 sm:left-full sm:top-1/2 sm:mt-0 sm:ml-2 z-20 hidden w-72 sm:w-80 max-w-[calc(100vw-2rem)] sm:-translate-y-1/2 rounded-lg border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-2.5 sm:px-3 sm:py-2 text-left leading-relaxed text-slate-800 dark:text-white shadow-lg group-hover:block group-focus-within:block">
+      <span className="block text-[11px] font-bold">
+        An imo Risk Level hali sa 60% san imo mga score kag 40% san imo attendance.
+      </span>
+      <span className="block text-[10px] font-normal text-slate-500 dark:text-slate-400 mt-1">
+        {getCompositeFormulaDescription()}
+      </span>
     </span>
   </span>
 );
@@ -815,8 +862,9 @@ const RiskTrendChart: React.FC<{
 }> = ({ data, total, isSingleStudent, studentName, trendFilter }) => {
   if (data.length === 0) {
     return (
-      <div className="flex h-52 items-center justify-center text-xs text-gray-400">
-        No risk trend data
+      <div className="flex h-52 flex-col items-center justify-center gap-0.5 text-center">
+        <span className="text-xs font-bold text-gray-600 dark:text-slate-300">Wara pa sin datos san Risk Trend.</span>
+        <span className="text-[11px] text-gray-400 dark:text-slate-500">No risk trend data</span>
       </div>
     );
   }
@@ -1042,9 +1090,14 @@ export const StudentAnalytics: React.FC = () => {
           </div>
           <div className="min-w-0">
             {studentRiskTier === 'High' && (
-              <p className="text-[10px] font-bold uppercase tracking-wider text-gray-900 dark:text-white truncate">
-                {studentFirstName}'S CURRENT RISK LEVEL
-              </p>
+              <div className="leading-tight mb-0.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-gray-900 dark:text-white truncate">
+                  PRESENTE NA RISK LEVEL NI {studentFirstName.toUpperCase()}
+                </p>
+                <p className="text-[9px] font-medium text-gray-500 dark:text-slate-400 truncate">
+                  {studentFirstName}'s Current Risk Level
+                </p>
+              </div>
             )}
             <p
               className={`text-xl font-extrabold mt-0.5 ${
@@ -1055,8 +1108,11 @@ export const StudentAnalytics: React.FC = () => {
             >
               HIGH RISK
             </p>
-            <p className="mt-0.5 text-[11px] font-medium text-gray-500 dark:text-slate-400">
-              Students needing immediate intervention
+            <p className="mt-1 text-[11px] font-bold text-gray-800 dark:text-slate-200 leading-snug">
+              Kinahanglan gilayon san bulig kag gabay san tutor.
+            </p>
+            <p className="text-[10px] font-normal text-gray-500 dark:text-slate-400 leading-snug">
+              Needs immediate help and guidance from your tutor.
             </p>
           </div>
         </div>
@@ -1074,9 +1130,14 @@ export const StudentAnalytics: React.FC = () => {
           </div>
           <div className="min-w-0">
             {(studentRiskTier === 'Moderate' || studentRiskTier === 'Medium') && (
-              <p className="text-[10px] font-bold uppercase tracking-wider text-gray-900 dark:text-white truncate">
-                {studentFirstName}'S CURRENT RISK LEVEL
-              </p>
+              <div className="leading-tight mb-0.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-gray-900 dark:text-white truncate">
+                  PRESENTE NA RISK LEVEL NI {studentFirstName.toUpperCase()}
+                </p>
+                <p className="text-[9px] font-medium text-gray-500 dark:text-slate-400 truncate">
+                  {studentFirstName}'s Current Risk Level
+                </p>
+              </div>
             )}
             <p
               className={`text-xl font-extrabold mt-0.5 ${
@@ -1087,8 +1148,11 @@ export const StudentAnalytics: React.FC = () => {
             >
               MODERATE RISK
             </p>
-            <p className="mt-0.5 text-[11px] font-medium text-gray-500 dark:text-slate-400">
-              Students requiring monitoring
+            <p className="mt-1 text-[11px] font-bold text-gray-800 dark:text-slate-200 leading-snug">
+              Kinahanglan bantayan an imo attendance kag mga scores.
+            </p>
+            <p className="text-[10px] font-normal text-gray-500 dark:text-slate-400 leading-snug">
+              Keep an eye on your attendance and activity scores.
             </p>
           </div>
         </div>
@@ -1106,9 +1170,14 @@ export const StudentAnalytics: React.FC = () => {
           </div>
           <div className="min-w-0">
             {studentRiskTier === 'Low' && (
-              <p className="text-[10px] font-bold uppercase tracking-wider text-gray-900 dark:text-white truncate">
-                {studentFirstName}'S CURRENT RISK LEVEL
-              </p>
+              <div className="leading-tight mb-0.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-gray-900 dark:text-white truncate">
+                  PRESENTE NA RISK LEVEL NI {studentFirstName.toUpperCase()}
+                </p>
+                <p className="text-[9px] font-medium text-gray-500 dark:text-slate-400 truncate">
+                  {studentFirstName}'s Current Risk Level
+                </p>
+              </div>
             )}
             <p
               className={`text-xl font-extrabold mt-0.5 ${
@@ -1119,8 +1188,11 @@ export const StudentAnalytics: React.FC = () => {
             >
               LOW RISK
             </p>
-            <p className="mt-0.5 text-[11px] font-medium text-gray-500 dark:text-slate-400">
-              Students performing well
+            <p className="mt-1 text-[11px] font-bold text-gray-800 dark:text-slate-200 leading-snug">
+              Maayo an imo performance sa klase. Padayon lang!
+            </p>
+            <p className="text-[10px] font-normal text-gray-500 dark:text-slate-400 leading-snug">
+              Doing well in ARAL classes. Keep it up!
             </p>
           </div>
         </div>
@@ -1134,13 +1206,18 @@ export const StudentAnalytics: React.FC = () => {
         <div className="flex flex-col gap-2 sm:gap-1.5 border-b border-gray-100 pb-2.5 sm:pb-3.5 dark:border-[#1A1A1A] min-w-0">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 min-w-0">
             <div className="flex items-center justify-between gap-1.5 sm:gap-2 min-w-0 sm:flex-1">
-              <h3
-                id="risk-overview-heading"
-                className="text-[11px] sm:text-sm font-bold uppercase tracking-tight text-gray-900 dark:text-slate-100 truncate"
-                title="RISK LEVEL TREND CHART"
-              >
-                RISK LEVEL TREND CHART
-              </h3>
+              <div className="min-w-0">
+                <h3
+                  id="risk-overview-heading"
+                  className="text-[11px] sm:text-sm font-bold uppercase tracking-tight text-gray-900 dark:text-slate-100 truncate leading-tight"
+                  title="TSART SAN PAGBAG-O SAN RISK LEVEL — Risk Level Trend Chart"
+                >
+                  TSART SAN PAGBAG-O SAN RISK LEVEL
+                </h3>
+                <p className="text-[9.5px] sm:text-[10px] font-medium text-gray-500 dark:text-slate-400 truncate leading-tight">
+                  Risk Level Trend Chart
+                </p>
+              </div>
               {/* Mobile Legend Row (< 640px) inline with Chart Name */}
               <div className="flex sm:hidden items-center gap-1.5 shrink-0 whitespace-nowrap text-[9px] font-semibold text-gray-600 dark:text-slate-300">
                 <span className="inline-flex items-center gap-1">
@@ -1232,63 +1309,67 @@ export const StudentAnalytics: React.FC = () => {
           <RiskCalculationInfo />
         </div>
         <div className="bg-white rounded-md border border-gray-200 overflow-hidden dark:border-[#1A1A1A] dark:bg-[#111111] shadow-sm">
-          <div className="px-5 py-3.5 border-b border-gray-100 dark:border-[#1A1A1A]">
-            <h3 className="text-sm font-bold text-gray-900 dark:text-slate-100 uppercase">
-              {studentFirstName}'s Performance Details
+          <div className="px-5 py-3 border-b border-gray-100 dark:border-[#1A1A1A]">
+            <h3 className="text-xs sm:text-sm font-bold text-gray-900 dark:text-slate-100 uppercase leading-tight">
+              DETALYE SAN PERFORMANCE NI {studentFirstName.toUpperCase()}
             </h3>
+            <p className="text-[10px] font-medium text-gray-500 dark:text-slate-400 leading-tight mt-0.5">
+              {studentFirstName}'s Performance Details
+            </p>
           </div>
 
           {performanceRows.length === 0 ? (
-            <div className="py-12 text-center space-y-2">
+            <div className="py-12 text-center space-y-1">
               <Users className="w-8 h-8 mx-auto text-gray-200 dark:text-gray-700" />
-              <p className="text-xs font-semibold text-gray-500 dark:text-slate-400">No records found</p>
+              <p className="text-xs font-bold text-gray-600 dark:text-slate-300">Wara pa sin naka-record.</p>
+              <p className="text-[11px] text-gray-400 dark:text-slate-500">No records found</p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="min-w-[1020px] divide-y divide-gray-100 dark:divide-[#1A1A1A] text-sm font-normal w-full" style={{ fontFamily: "'Poppins', -apple-system, BlinkMacSystemFont, sans-serif" }}>
-                <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] shadow-xs">
-                  <tr className="divide-x divide-gray-100 dark:divide-[#1A1A1A] bg-gray-50 dark:bg-[#111111]">
-                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-500">STUDENT</th>
-                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-right text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-500">AVERAGE ATTENDANCE RATE</th>
-                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-right text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-500">AVERAGE SCORE RATE</th>
-                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-right text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-500">COMPOSITE RATING</th>
-                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-500">RISK LEVEL</th>
-                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-500 min-w-[190px]">RISK FACTOR</th>
-                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-500 min-w-[240px]">RISK LEVEL REMARKS</th>
+            <div className="overflow-x-auto table-scroll-container mobile-scroll-table w-full">
+              <table className="w-full divide-y divide-gray-100 dark:divide-[#1A1A1A] text-left text-[10px] xl:text-[10.5px] leading-tight font-normal" style={{ fontFamily: "'Poppins', -apple-system, BlinkMacSystemFont, sans-serif" }}>
+                <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] shadow-xs">
+                  <tr className="divide-x divide-gray-100 dark:divide-[#1A1A1A] bg-gray-50 dark:bg-[#151515]">
+                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap">STUDENT</th>
+                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-right text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap">AVG. ATT.</th>
+                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-right text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap">AVG. SCORE</th>
+                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-right text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap">COMPOSITE</th>
+                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-center text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap">RISK LEVEL</th>
+                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap">RISK FACTOR</th>
+                    <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap">RISK LEVEL REMARKS</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A] bg-white dark:bg-[#111111]">
+                <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A]">
                   {performanceRows.map((row) => (
-                    <tr key={row.student.id} className="divide-x divide-gray-100 dark:divide-[#1A1A1A] transition-colors hover:bg-gray-50/80 dark:hover:bg-white/5">
-                      <td className="px-4 py-3 align-middle">
+                    <tr key={row.student.id} className="divide-x divide-gray-100 dark:divide-[#1A1A1A] odd:bg-white even:bg-slate-50/75 dark:odd:bg-[#0A0A0A] dark:even:bg-[#141414] transition-colors hover:bg-blue-50/40 dark:hover:bg-white/[0.04]">
+                      <td className="px-2 py-1.5 align-middle whitespace-nowrap">
                         <div>
-                          <div className="font-semibold text-gray-900 dark:text-slate-100 text-xs">{row.student.full_name}</div>
-                          <div className="text-[11px] text-gray-400 dark:text-slate-500 font-mono">LRN: {row.student.lrn || 'N/A'}</div>
+                          <div className="font-semibold text-gray-900 dark:text-slate-100">{row.student.full_name}</div>
+                          <div className="text-[9.5px] text-gray-400 dark:text-slate-500 font-mono">LRN: {row.student.lrn || 'N/A'}</div>
                         </div>
                       </td>
-                      <td className="px-4 py-3 align-middle text-right tabular-nums whitespace-nowrap">
-                        <span className={`text-xs font-medium tabular-nums ${getAttendanceRateCls(row.attendanceRate)}`}>
+                      <td className="px-2 py-1.5 align-middle text-right tabular-nums whitespace-nowrap">
+                        <span className={`tabular-nums ${getAttendanceRateCls(row.attendanceRate)}`}>
                           {smartPct(row.attendanceRate)}%
                         </span>
                       </td>
-                      <td className="px-4 py-3 align-middle text-right tabular-nums whitespace-nowrap">
-                        <span className={`text-xs font-medium tabular-nums ${getScoreAvgCls(row.scoreAvg)}`}>
+                      <td className="px-2 py-1.5 align-middle text-right tabular-nums whitespace-nowrap">
+                        <span className={`tabular-nums ${getScoreAvgCls(row.scoreAvg)}`}>
                           {smartPct(row.scoreAvg)}%
                         </span>
                       </td>
-                      <td className="px-4 py-3 align-middle text-right tabular-nums whitespace-nowrap">
-                        <span className={`text-xs font-medium tabular-nums ${getCompositeScoreCls(row.riskTier)}`}>
+                      <td className="px-2 py-1.5 align-middle text-right tabular-nums whitespace-nowrap">
+                        <span className={`tabular-nums ${getCompositeScoreCls(row.riskTier)}`}>
                           {smartPct(row.compositeScore)}%
                         </span>
                       </td>
-                      <td className="px-4 py-3 align-middle">
-                        <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-bold border ${getTierCls(row.riskTier)}`}>
+                      <td className="px-2 py-1.5 align-middle text-center whitespace-nowrap">
+                        <span className={`inline-flex rounded-full px-2 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wide border ${getTierCls(row.riskTier)}`}>
                           {row.riskTier}
                         </span>
                       </td>
-                      <td className="px-4 py-3 align-middle">
-                        <span
-                          className={`inline-flex items-center rounded px-2.5 py-1 text-[10.5px] font-medium leading-snug border ${
+                      <td className="px-2 py-1.5 align-middle">
+                        <div
+                          className={`rounded px-2 py-1 leading-snug border ${
                             row.riskTier === 'High'
                               ? 'bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-200'
                               : row.riskTier === 'Moderate' || row.riskTier === 'Medium'
@@ -1296,55 +1377,63 @@ export const StudentAnalytics: React.FC = () => {
                                 : 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/30 dark:border-emerald-900/40 dark:text-emerald-200'
                           }`}
                         >
-                          {getRiskFactorText(row)}
-                        </span>
+                          <p className="text-[10px] font-bold">{getStudentRiskFactorBikol(row)}</p>
+                          <p className="text-[9px] font-normal opacity-80 mt-0.5">{getRiskFactorText(row)}</p>
+                        </div>
                       </td>
-                      <td className="px-4 py-3 align-middle">
-                        <div className="space-y-1.5">
+                      <td className="px-2 py-1.5 align-middle">
+                        <div className="space-y-1">
                           {row.riskTier === 'High' ? (
-                            <div className="flex flex-wrap items-center gap-1.5">
+                            <div className="flex flex-col gap-1">
                               {row.neededPresentAttendance > 0 && (
-                                <span className="inline-flex items-center rounded bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-300">
-                                  Need +{row.neededPresentAttendance} more Present records to improve risk level
-                                </span>
+                                <div className="rounded bg-rose-50 px-2 py-1 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-300 leading-snug">
+                                  <p className="text-[10px] font-bold">Kinahanglan pa san +{row.neededPresentAttendance} na Present sa klase para tumaas an risk level.</p>
+                                  <p className="text-[9px] font-normal opacity-80">Need +{row.neededPresentAttendance} more Present records to improve risk level.</p>
+                                </div>
                               )}
                               {row.neededPassedScores > 0 && (
-                                <span className="inline-flex items-center rounded bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-300">
-                                  Need +{row.neededPassedScores} more Passed records to improve risk level
-                                </span>
+                                <div className="rounded bg-rose-50 px-2 py-1 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-300 leading-snug">
+                                  <p className="text-[10px] font-bold">Kinahanglan pa san +{row.neededPassedScores} na pasado na activity para tumaas an risk level.</p>
+                                  <p className="text-[9px] font-normal opacity-80">Need +{row.neededPassedScores} more Passed records to improve risk level.</p>
+                                </div>
                               )}
                               {row.neededPresentAttendance === 0 && row.neededPassedScores === 0 && (
-                                <span className="inline-flex items-center rounded bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-300">
-                                  Need +1 more Passed record to improve risk level
-                                </span>
+                                <div className="rounded bg-rose-50 px-2 py-1 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-300 leading-snug">
+                                  <p className="text-[10px] font-bold">Kinahanglan pa san +1 na pasado na activity para tumaas an risk level.</p>
+                                  <p className="text-[9px] font-normal opacity-80">Need +1 more Passed record to improve risk level.</p>
+                                </div>
                               )}
                             </div>
                           ) : (row.riskTier === 'Moderate' || row.riskTier === 'Medium') ? (
-                            <div className="flex flex-wrap items-center gap-1.5">
+                            <div className="flex flex-col gap-1">
                               {row.neededPresentAttendance > 0 && (
-                                <span className="inline-flex items-center rounded bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 border border-amber-200 dark:bg-amber-950/30 dark:border-amber-900/40 dark:text-amber-300">
-                                  Need +{row.neededPresentAttendance} more Present records to improve risk level
-                                </span>
+                                <div className="rounded bg-amber-50 px-2 py-1 text-amber-800 border border-amber-200 dark:bg-amber-950/30 dark:border-amber-900/40 dark:text-amber-300 leading-snug">
+                                  <p className="text-[10px] font-bold">Kinahanglan pa san +{row.neededPresentAttendance} na Present sa klase para tumaas an risk level.</p>
+                                  <p className="text-[9px] font-normal opacity-80">Need +{row.neededPresentAttendance} more Present records to improve risk level.</p>
+                                </div>
                               )}
                               {row.neededPassedScores > 0 && (
-                                <span className="inline-flex items-center rounded bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 border border-amber-200 dark:bg-amber-950/30 dark:border-amber-900/40 dark:text-amber-300">
-                                  Need +{row.neededPassedScores} more Passed records to improve risk level
-                                </span>
+                                <div className="rounded bg-amber-50 px-2 py-1 text-amber-800 border border-amber-200 dark:bg-amber-950/30 dark:border-amber-900/40 dark:text-amber-300 leading-snug">
+                                  <p className="text-[10px] font-bold">Kinahanglan pa san +{row.neededPassedScores} na pasado na activity para tumaas an risk level.</p>
+                                  <p className="text-[9px] font-normal opacity-80">Need +{row.neededPassedScores} more Passed records to improve risk level.</p>
+                                </div>
                               )}
                               {row.neededPresentAttendance === 0 && row.neededPassedScores === 0 && (
-                                <span className="inline-flex items-center rounded bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 border border-amber-200 dark:bg-amber-950/30 dark:border-amber-900/40 dark:text-amber-300">
-                                  Moderate Standing (On Track)
-                                </span>
+                                <div className="rounded bg-amber-50 px-2 py-1 text-amber-800 border border-amber-200 dark:bg-amber-950/30 dark:border-amber-900/40 dark:text-amber-300 leading-snug">
+                                  <p className="text-[10px] font-bold">Tama-tama an imo standing — padayon sa pagbantay.</p>
+                                  <p className="text-[9px] font-normal opacity-80">Moderate Standing (On Track)</p>
+                                </div>
                               )}
                             </div>
                           ) : (
-                            <span className="inline-flex items-center rounded bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 border border-emerald-200 dark:bg-emerald-950/30 dark:border-emerald-900/40 dark:text-emerald-300">
-                              On Track (Safe Standing)
-                            </span>
+                            <div className="rounded bg-emerald-50 px-2 py-1 text-emerald-800 border border-emerald-200 dark:bg-emerald-950/30 dark:border-emerald-900/40 dark:text-emerald-300 leading-snug">
+                              <p className="text-[10px] font-bold">Maayo an imo standing — padayon lang!</p>
+                              <p className="text-[9px] font-normal opacity-80">On Track (Safe Standing)</p>
+                            </div>
                           )}
                           {liveCustomRemark.trim() && (
-                            <div className="rounded bg-blue-50/90 dark:bg-blue-950/35 px-2.5 py-1 text-[11px] text-blue-900 dark:text-blue-200 border border-blue-200 dark:border-blue-900/50 leading-snug">
-                              <span className="font-bold uppercase tracking-wide text-[10px] whitespace-nowrap mr-1">Tutor Remark:</span>
+                            <div className="rounded bg-blue-50/90 dark:bg-blue-950/35 px-2 py-0.5 text-[9.5px] xl:text-[10px] text-blue-900 dark:text-blue-200 border border-blue-200 dark:border-blue-900/50 leading-snug">
+                              <span className="font-bold uppercase tracking-wide text-[9px] whitespace-nowrap mr-1">Tutor Remark:</span>
                               <span>{liveCustomRemark.trim()}</span>
                             </div>
                           )}
