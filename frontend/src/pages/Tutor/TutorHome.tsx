@@ -13,7 +13,17 @@ import {
   X,
   BarChart2,
 } from 'lucide-react';
-import { buildCompositeTrendPoints, computeStudentRiskRows, type CompositeTrendPoint, type StudentRiskRow, getRiskAvatarClass } from '../../utils/analyticsHelpers';
+import {
+  buildCompositeTrendPoints,
+  buildDirectionalSegments,
+  computeStudentRiskRows,
+  getAttendanceRiskTextClass,
+  getScoreRiskColorHex,
+  getScoreRiskTextClass,
+  type CompositeTrendPoint,
+  type StudentRiskRow,
+  getRiskAvatarClass,
+} from '../../utils/analyticsHelpers';
 import { formatChartPeriodRange } from '../../utils/studentFormatters';
 import {
   getCurrentSemesterMilestone,
@@ -47,14 +57,14 @@ interface TutorClassSeries {
 }
 
 const TUTOR_CLASS_LINE_PALETTE = [
-  '#003B8E', // Deep Navy Blue
-  '#0EA5E9', // Bright Sky Blue
-  '#2563EB', // Vivid Royal Blue
-  '#06B6D4', // Crisp Cyan Blue
-  '#4F46E5', // Indigo Blue
-  '#60A5FA', // Soft Periwinkle Blue
-  '#0284C7', // Ocean Blue
-  '#1D4ED8', // Cobalt Blue
+  '#2563EB', // Royal Blue
+  '#9333EA', // Vivid Purple
+  '#EC4899', // Magenta Pink
+  '#06B6D4', // Bright Cyan
+  '#64748B', // Cool Slate
+  '#A16207', // Bronze Brown
+  '#D946EF', // Fuchsia
+  '#0284C7', // Deep Sky
 ] as const;
 
 const buildSmoothLinePath = (pts: Array<{ x: number; y: number }>): string => {
@@ -395,36 +405,41 @@ const InteractiveTutorChart: React.FC<{
               const isDimmed =
                 highlightedClassId !== null && highlightedClassId !== series.id;
               const isFocused = highlightedClassId === series.id;
+              const segments = buildDirectionalSegments(
+                series.validPoints.map((p) => ({ x: p.x, y: p.y, value: p.value })),
+                paddingTop + chartH
+              );
               return (
                 <g
                   key={series.id}
                   style={{
-                    opacity: isDimmed ? 0.2 : 1,
+                    opacity: isDimmed ? 0.18 : 1,
                     transition: 'opacity 180ms ease',
                   }}
                 >
-                  {series.validPoints.length > 1 && (
+                  {segments.map((seg, segIdx) => (
                     <path
+                      key={`${series.id}-seg-${segIdx}`}
                       pathLength={1000}
-                      d={series.pathD}
+                      d={seg.d}
                       fill="none"
-                      stroke={series.color}
+                      stroke={seg.color}
                       strokeWidth={isFocused ? 3.25 : 2.35}
                       strokeLinecap="round"
                       strokeLinejoin="round"
                       className="chart-line-trace"
-                      style={{ animationDelay: `${(sIdx * 0.08).toFixed(2)}s` }}
+                      style={{ animationDelay: `${(sIdx * 0.08 + segIdx * 0.04).toFixed(2)}s` }}
                     />
-                  )}
+                  ))}
                   {series.validPoints.map((p, idx) => (
                     <circle
                       key={`${series.id}-dot-${idx}`}
                       cx={p.x}
                       cy={p.y}
-                      r={isFocused ? 4 : 3.15}
+                      r={isFocused ? 5 : 4.2}
                       fill={series.color}
                       stroke="white"
-                      strokeWidth="1.25"
+                      strokeWidth="1.5"
                       className="chart-marker-pop"
                       style={{ animationDelay: `${Math.min(1.2, 0.35 + sIdx * 0.06 + idx * 0.06)}s` }}
                     />
@@ -432,76 +447,83 @@ const InteractiveTutorChart: React.FC<{
                 </g>
               );
             })
-          ) : (
-            <>
-              {/* Royal Blue Trend Line & Area (#0052B7) */}
-              {validPoints.length > 1 && (
-                <>
-                  <path d={areaD} fill="url(#tutorChartFill)" className="chart-area-reveal" />
-                  <path
-                    pathLength={1000}
-                    d={pathD}
-                    fill="none"
-                    stroke="var(--brand)"
-                    strokeWidth="5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    opacity="0.28"
-                    filter="url(#tutorChartGlow)"
-                    className="chart-line-trace"
-                  />
-                  <path
-                    pathLength={1000}
-                    d={pathD}
-                    fill="none"
-                    stroke="var(--brand)"
-                    strokeWidth="2.75"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className="chart-line-trace"
-                  />
-                </>
-              )}
-
-              {/* Data point markers */}
-              {validPoints.map((p, idx) => {
-                const markerDelay = validPoints.length > 1
-                  ? ((idx / (validPoints.length - 1)) * 1.3).toFixed(2)
-                  : '0';
-                return (
-                  <circle
-                    key={`data-dot-${idx}`}
-                    cx={p.x}
-                    cy={p.y}
-                    r="3.5"
-                    fill="var(--brand)"
-                    stroke="#B6D4F8"
-                    strokeWidth="1.5"
-                    className="chart-marker-pop"
-                    style={{ animationDelay: `${markerDelay}s` }}
-                  />
-                );
-              })}
-
-              {/* Milestone assessment dots */}
-              {validPoints.map((p, idx) => {
-                if (p.assessmentLabels.length === 0) return null;
-                const markerDelay = validPoints.length > 1
-                  ? ((idx / (validPoints.length - 1)) * 1.3).toFixed(2)
-                  : '0';
-                return (
-                  <g
-                    key={`milestone-dot-${idx}`}
-                    className="chart-marker-pop"
-                    style={{ animationDelay: `${markerDelay}s` }}
-                  >
-                    <circle cx={p.x} cy={p.y} r="8.5" fill="#38BDF8" opacity="0.45" filter="url(#tutorChartGlow)" />
-                    <circle cx={p.x} cy={p.y} r="4.5" fill="#0284C7" stroke="#BAE6FD" strokeWidth="2" />
+          ) : (() => {
+            const segments = buildDirectionalSegments(
+              validPoints.map((p) => ({ x: p.x, y: p.y, value: p.value })),
+              paddingTop + chartH
+            );
+            return (
+              <>
+                {/* Directional Trend Line & Subtle Area (Green up, Orange flat, Red down) */}
+                {segments.map((seg, segIdx) => (
+                  <g key={`single-seg-${segIdx}`}>
+                    <path d={seg.areaD} fill={seg.color} fillOpacity="0.09" className="chart-area-reveal" />
+                    <path
+                      pathLength={1000}
+                      d={seg.d}
+                      fill="none"
+                      stroke={seg.color}
+                      strokeWidth="5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      opacity="0.22"
+                      filter="url(#tutorChartGlow)"
+                      className="chart-line-trace"
+                    />
+                    <path
+                      pathLength={1000}
+                      d={seg.d}
+                      fill="none"
+                      stroke={seg.color}
+                      strokeWidth="2.75"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="chart-line-trace"
+                    />
                   </g>
-                );
-              })}
-            </>
-          )}
+                ))}
+
+                {/* Data point markers */}
+                {validPoints.map((p, idx) => {
+                  const markerDelay = validPoints.length > 1
+                    ? ((idx / (validPoints.length - 1)) * 1.3).toFixed(2)
+                    : '0';
+                  const dotColor = getScoreRiskColorHex(p.value);
+                  return (
+                    <circle
+                      key={`data-dot-${idx}`}
+                      cx={p.x}
+                      cy={p.y}
+                      r="3.75"
+                      fill={dotColor}
+                      stroke="#FFFFFF"
+                      strokeWidth="1.5"
+                      className="chart-marker-pop"
+                      style={{ animationDelay: `${markerDelay}s` }}
+                    />
+                  );
+                })}
+
+                {/* Milestone assessment dots */}
+                {validPoints.map((p, idx) => {
+                  if (p.assessmentLabels.length === 0) return null;
+                  const markerDelay = validPoints.length > 1
+                    ? ((idx / (validPoints.length - 1)) * 1.3).toFixed(2)
+                    : '0';
+                  return (
+                    <g
+                      key={`milestone-dot-${idx}`}
+                      className="chart-marker-pop"
+                      style={{ animationDelay: `${markerDelay}s` }}
+                    >
+                      <circle cx={p.x} cy={p.y} r="8.5" fill="#38BDF8" opacity="0.45" filter="url(#tutorChartGlow)" />
+                      <circle cx={p.x} cy={p.y} r="4.5" fill="#0284C7" stroke="#BAE6FD" strokeWidth="2" />
+                    </g>
+                  );
+                })}
+              </>
+            );
+          })()}
         </g>
 
         {/* Vertical line and dots on hover */}
@@ -512,9 +534,9 @@ const InteractiveTutorChart: React.FC<{
               y1={paddingTop}
               x2={points[hoveredIdx].x}
               y2={paddingTop + chartH}
-              stroke={isMultiClassMode ? '#94A3B8' : 'var(--brand)'}
+              stroke="#94A3B8"
               strokeWidth="1.5"
-              strokeDasharray={isMultiClassMode ? '3 3' : undefined}
+              strokeDasharray="3 3"
               opacity="0.75"
             />
             {isMultiClassMode ? (
@@ -526,17 +548,20 @@ const InteractiveTutorChart: React.FC<{
                 return (
                   <g key={`hover-${series.id}`} style={{ opacity: isDimmed ? 0.25 : 1 }}>
                     <circle cx={pt.x} cy={pt.y} r="7.5" fill={series.color} opacity="0.2" />
-                    <circle cx={pt.x} cy={pt.y} r="4.25" fill={series.color} stroke="white" strokeWidth="1.5" />
+                    <circle cx={pt.x} cy={pt.y} r="4.5" fill={series.color} stroke="white" strokeWidth="1.5" />
                   </g>
                 );
               })
             ) : (
-              points[hoveredIdx].y !== null && (
-                <>
-                  <circle cx={points[hoveredIdx].x} cy={points[hoveredIdx].y} r="4.5" fill="var(--brand)" />
-                  <circle cx={points[hoveredIdx].x} cy={points[hoveredIdx].y} r="8" fill="var(--brand)" opacity="0.25" />
-                </>
-              )
+              points[hoveredIdx].y !== null && points[hoveredIdx].value !== null && (() => {
+                const hoverColor = getScoreRiskColorHex(points[hoveredIdx].value as number);
+                return (
+                  <>
+                    <circle cx={points[hoveredIdx].x} cy={points[hoveredIdx].y} r="8" fill={hoverColor} opacity="0.22" />
+                    <circle cx={points[hoveredIdx].x} cy={points[hoveredIdx].y} r="4.5" fill={hoverColor} stroke="#FFFFFF" strokeWidth="1.5" />
+                  </>
+                );
+              })()
             )}
           </g>
         )}
@@ -631,11 +656,7 @@ const InteractiveTutorChart: React.FC<{
                           color:
                             pt?.value === null || pt?.value === undefined
                               ? '#94A3B8'
-                              : pt.value >= 81
-                                ? '#22C55E'
-                                : pt.value >= 75
-                                  ? '#F59E0B'
-                                  : '#EF4444',
+                              : getScoreRiskColorHex(pt.value),
                         }}
                       >
                         {pt?.value !== null && pt?.value !== undefined ? `${pt.value}%` : '—'}
@@ -651,7 +672,7 @@ const InteractiveTutorChart: React.FC<{
                       <span
                         className="text-sm font-extrabold"
                         style={{
-                          color: p.value >= 81 ? '#22C55E' : p.value >= 75 ? '#F59E0B' : '#EF4444',
+                          color: getScoreRiskColorHex(p.value),
                         }}
                       >
                         {p.value}%
@@ -1189,7 +1210,7 @@ export const TutorHome: React.FC = () => {
                   className="flex-1 flex items-center justify-between px-3.5 py-1.5 hover:bg-gray-50/60 dark:hover:bg-white/[0.03] transition-colors focus-visible:outline-none focus-visible:ring-inset focus-visible:ring-1 focus-visible:ring-[var(--brand)] min-w-0"
                 >
                   <p className="text-xs font-medium text-gray-600 dark:text-slate-400 truncate mr-2">Average Attendance Rate</p>
-                  <p className={`text-base sm:text-lg font-bold shrink-0 ${!hasAttendanceData ? 'text-gray-400 dark:text-slate-500' : avgAttendance >= 81 ? 'text-risk-low' : avgAttendance >= 75 ? 'text-risk-medium' : 'text-risk-high'}`}>
+                  <p className={`text-base sm:text-lg font-bold shrink-0 ${!hasAttendanceData ? 'text-gray-400 dark:text-slate-500' : getAttendanceRiskTextClass(avgAttendance)}`}>
                     {!hasAttendanceData ? '—' : <AnimatedCounter value={avgAttendance} suffix="%" />}
                   </p>
                 </Link>
@@ -1198,7 +1219,7 @@ export const TutorHome: React.FC = () => {
                   className="flex-1 flex items-center justify-between px-3.5 py-1.5 hover:bg-gray-50/60 dark:hover:bg-white/[0.03] transition-colors focus-visible:outline-none focus-visible:ring-inset focus-visible:ring-1 focus-visible:ring-[var(--brand)] min-w-0"
                 >
                   <p className="text-xs font-medium text-gray-600 dark:text-slate-400 truncate mr-2">Average Score Rate</p>
-                  <p className={`text-base sm:text-lg font-bold shrink-0 ${!hasScoreData ? 'text-gray-400 dark:text-slate-500' : avgScore >= 81 ? 'text-risk-low' : avgScore >= 75 ? 'text-risk-medium' : 'text-risk-high'}`}>
+                  <p className={`text-base sm:text-lg font-bold shrink-0 ${!hasScoreData ? 'text-gray-400 dark:text-slate-500' : getScoreRiskTextClass(avgScore)}`}>
                     {!hasScoreData ? '—' : <AnimatedCounter value={avgScore} decimals={avgScore % 1 !== 0 ? 1 : 0} suffix="%" />}
                   </p>
                 </Link>
@@ -1257,7 +1278,7 @@ export const TutorHome: React.FC = () => {
                 {classTrendSeries.length <= 1 && (
                   <div className="flex sm:hidden items-center gap-1.5 shrink-0 whitespace-nowrap text-[9px] font-semibold">
                     <div className="flex items-center gap-1 text-gray-600 dark:text-slate-300 whitespace-nowrap">
-                      <span className="h-1.5 w-1.5 rounded-full bg-[var(--brand)] inline-block shrink-0" />
+                      <span className="h-1.5 w-3.5 rounded-full bg-gradient-to-r from-[#22C55E] via-[#F59E0B] to-[#EF4444] inline-block shrink-0" />
                       <span>Composite rating</span>
                     </div>
                     <div className="flex items-center gap-1 text-sky-600 dark:text-sky-400 whitespace-nowrap">
@@ -1271,7 +1292,7 @@ export const TutorHome: React.FC = () => {
                 {classTrendSeries.length <= 1 && (
                   <div className="hidden sm:flex items-center gap-3 mr-1 shrink-0 whitespace-nowrap">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-gray-600 dark:text-slate-300 whitespace-nowrap">
-                      <span className="h-2 w-2 rounded-full bg-[var(--brand)] inline-block shrink-0" />
+                      <span className="h-1.5 w-4 rounded-full bg-gradient-to-r from-[#22C55E] via-[#F59E0B] to-[#EF4444] inline-block shrink-0" />
                       <span className="whitespace-nowrap">Composite rating</span>
                     </div>
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-sky-600 dark:text-sky-400 whitespace-nowrap">
@@ -1394,12 +1415,12 @@ export const TutorHome: React.FC = () => {
                 {
                   label: 'Highest',
                   numValue: validTrendValues.length === 0 ? null : highestScore,
-                  color: validTrendValues.length === 0 ? 'text-gray-400 dark:text-slate-500' : highestScore >= 81 ? 'text-risk-low' : highestScore >= 75 ? 'text-risk-medium' : 'text-risk-high',
+                  color: validTrendValues.length === 0 ? 'text-gray-400 dark:text-slate-500' : getScoreRiskTextClass(highestScore),
                 },
                 {
                   label: 'Lowest',
                   numValue: validTrendValues.length === 0 ? null : lowestScore,
-                  color: validTrendValues.length === 0 ? 'text-gray-400 dark:text-slate-500' : lowestScore >= 81 ? 'text-risk-low' : lowestScore >= 75 ? 'text-risk-medium' : 'text-risk-high',
+                  color: validTrendValues.length === 0 ? 'text-gray-400 dark:text-slate-500' : getScoreRiskTextClass(lowestScore),
                 },
               ].map((stat) => (
                 <div key={stat.label} className="bg-gray-50/80 dark:bg-[#111111] p-2.5 rounded-lg border border-gray-100 dark:border-[#1A1A1A] text-center flex flex-col justify-center min-w-0">

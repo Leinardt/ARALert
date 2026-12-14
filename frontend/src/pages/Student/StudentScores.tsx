@@ -23,6 +23,7 @@ import { compareNamesByLastName } from '../../utils/studentFormatters';
 import { SlidingPeriodToggle } from '../../components/SlidingTabs';
 import { HistoryWeekDropdown } from '../../components/HistoryWeekDropdown';
 import { AnimatedCounter } from '../../components/AnimatedCounter';
+import { getScoreRiskTextClass } from '../../utils/analyticsHelpers';
 import {
   PASSING_SCORE_RATIO,
   generateSchoolYearWeeks,
@@ -1216,11 +1217,7 @@ export const StudentScores: React.FC = () => {
               className={`text-2xl sm:text-3xl font-black mt-0.5 tracking-tight ${
                 !hasScoreData
                   ? 'text-gray-900 dark:text-slate-100'
-                  : calculatedAvgScore >= 81
-                  ? 'text-risk-low text-emerald-600 dark:text-emerald-400'
-                  : calculatedAvgScore >= 70
-                  ? 'text-risk-medium text-amber-600 dark:text-amber-400'
-                  : 'text-risk-high text-rose-600 dark:text-rose-400'
+                  : getScoreRiskTextClass(calculatedAvgScore)
               }`}
             >
               {hasScoreData ? <AnimatedCounter value={calculatedAvgScore} decimals={calculatedAvgScore % 1 !== 0 ? 1 : 0} suffix="%" /> : '—'}

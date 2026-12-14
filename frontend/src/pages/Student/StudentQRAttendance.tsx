@@ -38,6 +38,7 @@ import {
   groupAttendanceBySession,
 } from '../../utils/sessionDescriptionHelpers';
 import { AnimatedCounter } from '../../components/AnimatedCounter';
+import { getAttendanceRiskTextClass } from '../../utils/analyticsHelpers';
 import {
   computeWeekOfMonth,
   generateSchoolYearWeeks,
@@ -829,11 +830,7 @@ export const StudentQRAttendance: React.FC = () => {
               className={`text-2xl sm:text-3xl font-black mt-0.5 tracking-tight ${
                 !hasAttendanceData
                   ? 'text-gray-900 dark:text-slate-100'
-                  : attendanceRate >= 81
-                  ? 'text-risk-low text-emerald-600 dark:text-emerald-400'
-                  : attendanceRate >= 75
-                  ? 'text-risk-medium text-amber-600 dark:text-amber-400'
-                  : 'text-risk-high text-rose-600 dark:text-rose-400'
+                  : getAttendanceRiskTextClass(attendanceRate)
               }`}
             >
               {hasAttendanceData ? <AnimatedCounter value={attendanceRate} decimals={attendanceRate % 1 !== 0 ? 1 : 0} suffix="%" /> : '—'}

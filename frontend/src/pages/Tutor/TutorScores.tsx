@@ -37,6 +37,8 @@ import { EntrySessionSeparator } from '../../components/EntrySessionSeparator';
 import { AnimatedCounter } from '../../components/AnimatedCounter';
 import { SlidingPeriodToggle } from '../../components/SlidingTabs';
 import { matchesSearch } from '../../utils/searchHelpers';
+import { getScoreRiskTextClass } from '../../utils/analyticsHelpers';
+import { getRiskThresholds } from '../../config/academicConfig';
 import { compareNamesByLastName } from '../../utils/studentFormatters';
 import {
   BookOpen,
@@ -167,13 +169,18 @@ const getCachedStudents = (userId?: number | string): User[] => {
 };
 
 const scoreColor = (pct: number) => {
-  if (isNaN(pct)) return 'text-rose-500';
-  return pct >= 70 ? 'text-emerald-600' : pct >= 60 ? 'text-amber-500' : 'text-rose-500';
+  if (isNaN(pct)) return 'text-risk-high';
+  return getScoreRiskTextClass(pct);
 };
 
 const scoreBg = (pct: number) => {
   if (isNaN(pct)) return 'bg-rose-50 border-rose-200 text-rose-700';
-  return pct >= 70 ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : pct >= 60 ? 'bg-amber-50 border-amber-200 text-amber-700' : 'bg-rose-50 border-rose-200 text-rose-700';
+  const { lowMinComposite, moderateMinComposite } = getRiskThresholds();
+  return pct >= lowMinComposite
+    ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+    : pct >= moderateMinComposite
+      ? 'bg-amber-50 border-amber-200 text-amber-700'
+      : 'bg-rose-50 border-rose-200 text-rose-700';
 };
 
 const sanitizeScoreInput = (rawVal: string, maxVal?: number): number | '' => {

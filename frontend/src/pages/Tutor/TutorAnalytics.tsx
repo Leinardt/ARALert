@@ -2,7 +2,16 @@ import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import { userService } from '../../services/userService';
 import { academicService } from '../../services/academicService';
-import { computeStudentRiskRows, getRiskFactorText, type StudentRiskRow } from '../../utils/analyticsHelpers';
+import {
+  buildDirectionalSegments,
+  computeStudentRiskRows,
+  getAttendanceRiskColorHex,
+  getAttendanceRiskTextClass,
+  getRiskFactorText,
+  getScoreRiskColorHex,
+  getScoreRiskTextClass,
+  type StudentRiskRow,
+} from '../../utils/analyticsHelpers';
 import { getCompositeFormulaDescription, getRiskRangeDescriptions } from '../../config/academicConfig';
 import {
   Search,
@@ -699,65 +708,85 @@ export const TrendChart: React.FC<{
           );
         })}
 
-        {/* Animated Trend Line & Area */}
+        {/* Animated Directional Trend Line & Subtle Area */}
         <g key={chartAnimationKey}>
-          {points.length > 0 && (
-            <>
-              <path d={areaD} fill={`url(#${gradientId})`} className="chart-area-reveal" />
-              <path
-                pathLength={1000}
-                d={pathD}
-                fill="none"
-                stroke={color}
-                strokeWidth="5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                opacity="0.28"
-                filter={`url(#${filterId})`}
-                className="chart-line-trace"
-              />
-              <path
-                pathLength={1000}
-                d={pathD}
-                fill="none"
-                stroke={color}
-                strokeWidth="2.75"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="chart-line-trace"
-              />
-            </>
-          )}
-
-          {/* Data point markers */}
-          {points.map((p, idx) => {
-            const markerDelay = points.length > 1
-              ? ((idx / (points.length - 1)) * 1.1).toFixed(2)
-              : '0';
-            return (
-              <circle
-                key={`data-dot-${idx}`}
-                cx={p.x}
-                cy={p.y}
-                r="3.5"
-                fill={color}
-                stroke="#B6D4F8"
-                strokeWidth="1.5"
-                className="chart-marker-pop"
-                style={{ animationDelay: `${markerDelay}s` }}
-              />
+          {(() => {
+            const isAttendanceMetric = valueLabel.toLowerCase().includes('attendance');
+            const getPointColor = (val: number) =>
+              isAttendanceMetric ? getAttendanceRiskColorHex(val) : getScoreRiskColorHex(val);
+            const segments = buildDirectionalSegments(
+              points.map((p) => ({ x: p.x, y: p.y, value: p.value })),
+              paddingTop + chartH
             );
-          })}
+            return (
+              <>
+                {segments.map((seg, segIdx) => (
+                  <g key={`trend-seg-${segIdx}`}>
+                    <path d={seg.areaD} fill={seg.color} fillOpacity="0.09" className="chart-area-reveal" />
+                    <path
+                      pathLength={1000}
+                      d={seg.d}
+                      fill="none"
+                      stroke={seg.color}
+                      strokeWidth="5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      opacity="0.22"
+                      filter={`url(#${filterId})`}
+                      className="chart-line-trace"
+                    />
+                    <path
+                      pathLength={1000}
+                      d={seg.d}
+                      fill="none"
+                      stroke={seg.color}
+                      strokeWidth="2.75"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="chart-line-trace"
+                    />
+                  </g>
+                ))}
+
+                {/* Data point markers */}
+                {points.map((p, idx) => {
+                  const markerDelay = points.length > 1
+                    ? ((idx / (points.length - 1)) * 1.1).toFixed(2)
+                    : '0';
+                  const dotColor = getPointColor(p.value);
+                  return (
+                    <circle
+                      key={`data-dot-${idx}`}
+                      cx={p.x}
+                      cy={p.y}
+                      r="3.75"
+                      fill={dotColor}
+                      stroke="#FFFFFF"
+                      strokeWidth="1.5"
+                      className="chart-marker-pop"
+                      style={{ animationDelay: `${markerDelay}s` }}
+                    />
+                  );
+                })}
+              </>
+            );
+          })()}
         </g>
 
         {/* Hover vertical guide line & dots */}
-        {hoveredIdx !== null && points[hoveredIdx] && (
-          <g>
-            <line x1={points[hoveredIdx].x} y1={paddingTop} x2={points[hoveredIdx].x} y2={paddingTop + chartH} stroke={color} strokeWidth="1.5" opacity="0.7" />
-            <circle cx={points[hoveredIdx].x} cy={points[hoveredIdx].y} r="4.5" fill={color} />
-            <circle cx={points[hoveredIdx].x} cy={points[hoveredIdx].y} r="8" fill={color} opacity="0.25" />
-          </g>
-        )}
+        {hoveredIdx !== null && points[hoveredIdx] && (() => {
+          const isAttendanceMetric = valueLabel.toLowerCase().includes('attendance');
+          const hoverColor = isAttendanceMetric
+            ? getAttendanceRiskColorHex(points[hoveredIdx].value)
+            : getScoreRiskColorHex(points[hoveredIdx].value);
+          return (
+            <g>
+              <line x1={points[hoveredIdx].x} y1={paddingTop} x2={points[hoveredIdx].x} y2={paddingTop + chartH} stroke="#94A3B8" strokeWidth="1.5" strokeDasharray="3 3" opacity="0.75" />
+              <circle cx={points[hoveredIdx].x} cy={points[hoveredIdx].y} r="8" fill={hoverColor} opacity="0.22" />
+              <circle cx={points[hoveredIdx].x} cy={points[hoveredIdx].y} r="4.5" fill={hoverColor} stroke="#FFFFFF" strokeWidth="1.5" />
+            </g>
+          );
+        })()}
 
         {/* Hover hit test regions */}
         {points.map((p, idx) => {
@@ -820,7 +849,16 @@ export const TrendChart: React.FC<{
           >
             <div className="text-[10px] font-extrabold uppercase text-slate-500 dark:text-zinc-400 break-words">{p.label}</div>
             <div className="mt-1 flex items-baseline gap-1.5 flex-wrap">
-              <span className="text-sm font-extrabold" style={{ color }}>{p.value}%</span>
+              <span
+                className="text-sm font-extrabold"
+                style={{
+                  color: valueLabel.toLowerCase().includes('attendance')
+                    ? getAttendanceRiskColorHex(p.value)
+                    : getScoreRiskColorHex(p.value),
+                }}
+              >
+                {p.value}%
+              </span>
               <span className="text-[10px] font-medium text-slate-500 dark:text-zinc-400 truncate max-w-[180px]" title={valueLabel}>{valueLabel}</span>
             </div>
           </div>
@@ -1054,9 +1092,9 @@ const DesktopRiskTrendChart: React.FC<{
             width={barWidth}
             height={chartHeight}
             fill="none"
-            stroke="#0052B7"
             strokeWidth="1.5"
-            opacity="0.8"
+            rx={2}
+            className="pointer-events-none stroke-black dark:stroke-white opacity-80"
           />
         )}
       </svg>
@@ -1351,7 +1389,7 @@ const MobileRiskTrendChart: React.FC<{
                 })}
               </g>
 
-              {/* Hover outline ring */}
+              {/* Neutral hover outline ring */}
               {isHovered && totalBarH > 0 && (
                 <rect
                   x={x - barWidth / 2 - 2}
@@ -1359,10 +1397,9 @@ const MobileRiskTrendChart: React.FC<{
                   width={barWidth + 4}
                   height={totalBarH + 4}
                   fill="none"
-                  stroke="#0052B7"
-                  strokeWidth="1.75"
+                  strokeWidth="1.5"
                   rx={4}
-                  className="pointer-events-none"
+                  className="pointer-events-none stroke-black dark:stroke-white opacity-80"
                 />
               )}
 
@@ -1521,17 +1558,9 @@ export const getCompositeScoreCls = (tier: string) => {
   return 'text-risk-low font-mono font-bold';
 };
 
-export const getAttendanceRateCls = (rate: number) => {
-  if (rate >= 81) return 'text-risk-low font-mono font-bold';
-  if (rate >= 75) return 'text-risk-moderate font-mono font-bold';
-  return 'text-risk-high font-mono font-bold';
-};
+export const getAttendanceRateCls = (rate: number) => `${getAttendanceRiskTextClass(rate)} font-mono font-bold`;
 
-export const getScoreAvgCls = (score: number) => {
-  if (score >= 81) return 'text-risk-low font-mono font-bold';
-  if (score >= 75) return 'text-risk-moderate font-mono font-bold';
-  return 'text-risk-high font-mono font-bold';
-};
+export const getScoreAvgCls = (score: number) => `${getScoreRiskTextClass(score)} font-mono font-bold`;
 
 const riskTierOrder: Record<string, number> = { High: 0, Moderate: 1, Medium: 1, Low: 2 };
 
@@ -2978,7 +3007,7 @@ export const TutorAnalytics: React.FC = () => {
                 <div className="rounded-md border border-gray-200 bg-white p-4 min-h-[100px] flex flex-col justify-center dark:border-[#1A1A1A] dark:bg-[#0A0A0A] shadow-sm">
                   <div className="min-w-0">
                     <p className="text-[10.5px] font-bold uppercase tracking-wider text-gray-900 dark:text-slate-100">Average Attendance Rate</p>
-                    <p className={`text-2xl sm:text-3xl font-black tracking-tight mt-0.5 ${attendanceLogs.length === 0 ? 'text-gray-400 dark:text-slate-500' : avgAttendance >= 81 ? 'text-risk-low' : avgAttendance >= 75 ? 'text-risk-moderate' : 'text-risk-high'}`}>
+                    <p className={`text-2xl sm:text-3xl font-black tracking-tight mt-0.5 ${attendanceLogs.length === 0 ? 'text-gray-400 dark:text-slate-500' : getAttendanceRiskTextClass(avgAttendance)}`}>
                       {attendanceLogs.length === 0 ? '—' : <AnimatedCounter value={avgAttendance} decimals={avgAttendance % 1 !== 0 ? 1 : 0} suffix="%" />}
                     </p>
                     <p className="mt-0.5 text-[11px] font-medium text-gray-500 dark:text-slate-400">Class average attendance rate</p>
@@ -2992,12 +3021,12 @@ export const TutorAnalytics: React.FC = () => {
                   <div className="flex items-center justify-between gap-1.5 sm:gap-2 min-w-0 sm:flex-1">
                     <h3 className="text-[11px] sm:text-sm font-bold uppercase text-gray-900 dark:text-slate-100 truncate">{attendanceTrendTitle}</h3>
                     <div className="flex sm:hidden items-center gap-1.5 shrink-0 whitespace-nowrap text-[9px] font-semibold text-gray-600 dark:text-slate-300">
-                      <span className="inline-flex items-center gap-1"><span className="inline-block h-1.5 w-1.5 rounded-full bg-[#0052B7] shrink-0" />Attendance Rate</span>
+                      <span className="inline-flex items-center gap-1"><span className="inline-block h-1.5 w-3.5 rounded-full bg-gradient-to-r from-[#22C55E] via-[#F59E0B] to-[#EF4444] shrink-0" />Attendance Rate</span>
                     </div>
                   </div>
                   <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end sm:gap-3 w-full sm:w-auto shrink-0">
                     <div className="hidden sm:flex items-center gap-3 text-xs font-semibold text-gray-600 dark:text-slate-300">
-                      <span className="inline-flex items-center gap-1.5"><span className="inline-block h-2 w-2 rounded-full bg-[#0052B7]" />Attendance Rate</span>
+                      <span className="inline-flex items-center gap-1.5"><span className="inline-block h-1.5 w-4 rounded-full bg-gradient-to-r from-[#22C55E] via-[#F59E0B] to-[#EF4444]" />Attendance Rate</span>
                     </div>
                     <div className="order-2 sm:order-1 flex items-center justify-end sm:justify-start gap-2 text-[10px] font-bold uppercase tracking-wider text-gray-400">
                       <StudentRiskFilter
@@ -3243,7 +3272,7 @@ export const TutorAnalytics: React.FC = () => {
                 <div className="rounded-md border border-gray-200 bg-white p-4 min-h-[100px] flex flex-col justify-center dark:border-[#1A1A1A] dark:bg-[#0A0A0A] shadow-sm">
                   <div className="min-w-0">
                     <p className="text-[10.5px] font-bold uppercase tracking-wider text-gray-900 dark:text-slate-100">Average Score Rate</p>
-                    <p className={`text-2xl sm:text-3xl font-black tracking-tight mt-0.5 ${grades.filter((g) => g.component_type !== 'attendance' && g.remarks !== 'Not Taken').length === 0 ? 'text-gray-400 dark:text-slate-500' : avgScore >= 81 ? 'text-risk-low' : avgScore >= 75 ? 'text-risk-moderate' : 'text-risk-high'}`}>
+                    <p className={`text-2xl sm:text-3xl font-black tracking-tight mt-0.5 ${grades.filter((g) => g.component_type !== 'attendance' && g.remarks !== 'Not Taken').length === 0 ? 'text-gray-400 dark:text-slate-500' : getScoreRiskTextClass(avgScore)}`}>
                       {grades.filter((g) => g.component_type !== 'attendance' && g.remarks !== 'Not Taken').length === 0 ? '—' : <AnimatedCounter value={avgScore} decimals={avgScore % 1 !== 0 ? 1 : 0} suffix="%" />}
                     </p>
                     <p className="mt-0.5 text-[11px] font-medium text-gray-500 dark:text-slate-400">Class average score rate</p>
@@ -3257,12 +3286,12 @@ export const TutorAnalytics: React.FC = () => {
                   <div className="flex items-center justify-between gap-1.5 sm:gap-2 min-w-0 sm:flex-1">
                     <h3 className="text-[11px] sm:text-sm font-bold uppercase text-gray-900 dark:text-slate-100 truncate">{scoreTrendTitle}</h3>
                     <div className="flex sm:hidden items-center gap-1.5 shrink-0 whitespace-nowrap text-[9px] font-semibold text-gray-600 dark:text-slate-300">
-                      <span className="inline-flex items-center gap-1"><span className="inline-block h-1.5 w-1.5 rounded-full bg-[#0052B7] shrink-0" />Average Score Rate</span>
+                      <span className="inline-flex items-center gap-1"><span className="inline-block h-1.5 w-3.5 rounded-full bg-gradient-to-r from-[#22C55E] via-[#F59E0B] to-[#EF4444] shrink-0" />Average Score Rate</span>
                     </div>
                   </div>
                   <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end sm:gap-3 w-full sm:w-auto shrink-0">
                     <div className="hidden sm:flex items-center gap-3 text-xs font-semibold text-gray-600 dark:text-slate-300">
-                      <span className="inline-flex items-center gap-1.5"><span className="inline-block h-2 w-2 rounded-full bg-[#0052B7]" />Average Score Rate</span>
+                      <span className="inline-flex items-center gap-1.5"><span className="inline-block h-1.5 w-4 rounded-full bg-gradient-to-r from-[#22C55E] via-[#F59E0B] to-[#EF4444]" />Average Score Rate</span>
                     </div>
                     <div className="order-2 sm:order-1 flex items-center justify-end sm:justify-start gap-2 text-[10px] font-bold uppercase tracking-wider text-gray-400">
                       <StudentRiskFilter

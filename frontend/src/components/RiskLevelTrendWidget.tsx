@@ -440,7 +440,7 @@ export const RiskLevelTrendWidget: React.FC<RiskLevelTrendWidgetProps> = ({
                       })()}
                     </g>
 
-                    {/* Subtle selection ring on hover */}
+                    {/* Subtle neutral selection ring on hover */}
                     {isHovered && totalH > 0 && (
                       <rect
                         x={x - dBarWidth / 2 - 2}
@@ -448,10 +448,9 @@ export const RiskLevelTrendWidget: React.FC<RiskLevelTrendWidgetProps> = ({
                         width={dBarWidth + 4}
                         height={totalH + 4}
                         fill="none"
-                        stroke="#0052B7"
                         strokeWidth="1.5"
                         rx={6}
-                        className="pointer-events-none opacity-80"
+                        className="pointer-events-none stroke-black dark:stroke-white opacity-80"
                       />
                     )}
 
@@ -717,7 +716,7 @@ export const RiskLevelTrendWidget: React.FC<RiskLevelTrendWidgetProps> = ({
                           })()}
                         </g>
 
-                        {/* Selection ring on hover/tap */}
+                        {/* Neutral selection ring on hover/tap */}
                         {isHovered && totalH > 0 && (
                           <rect
                             x={x - mBarWidth / 2 - 2}
@@ -725,10 +724,9 @@ export const RiskLevelTrendWidget: React.FC<RiskLevelTrendWidgetProps> = ({
                             width={mBarWidth + 4}
                             height={totalH + 4}
                             fill="none"
-                            stroke="#0052B7"
                             strokeWidth="1.5"
                             rx={6}
-                            className="pointer-events-none opacity-80"
+                            className="pointer-events-none stroke-black dark:stroke-white opacity-80"
                           />
                         )}
 

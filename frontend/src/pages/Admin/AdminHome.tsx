@@ -19,7 +19,15 @@ import {
   ChevronDown,
   Users,
 } from 'lucide-react';
-import { buildCompositeTrendPoints, computeStudentRiskRows, type CompositeTrendPoint } from '../../utils/analyticsHelpers';
+import {
+  buildCompositeTrendPoints,
+  buildDirectionalSegments,
+  computeStudentRiskRows,
+  getAttendanceRiskTextClass,
+  getScoreRiskColorHex,
+  getScoreRiskTextClass,
+  type CompositeTrendPoint,
+} from '../../utils/analyticsHelpers';
 import { RISK_THRESHOLDS } from '../../config/academicConfig';
 import { compareNamesByLastName, formatChartPeriodRange } from '../../utils/studentFormatters';
 import { matchesSearch } from '../../utils/searchHelpers';
@@ -51,14 +59,14 @@ interface AdminTutorSeries {
 }
 
 const TUTOR_BLUE_PALETTE = [
-  '#003B8E', // Deep Navy Blue
-  '#0EA5E9', // Bright Sky Blue
-  '#2563EB', // Vivid Royal Blue
-  '#06B6D4', // Crisp Cyan Blue
-  '#4F46E5', // Indigo Blue
-  '#60A5FA', // Soft Periwinkle Blue
-  '#0284C7', // Ocean Blue
-  '#1D4ED8', // Cobalt Blue
+  '#2563EB', // Royal Blue
+  '#9333EA', // Vivid Purple
+  '#EC4899', // Magenta Pink
+  '#06B6D4', // Bright Cyan
+  '#64748B', // Cool Slate
+  '#A16207', // Bronze Brown
+  '#D946EF', // Fuchsia
+  '#0284C7', // Deep Sky
 ] as const;
 
 const formatTutorShortLabel = (tutor: Pick<User, 'first_name' | 'last_name' | 'full_name'>): string => {
@@ -396,43 +404,48 @@ const InteractiveAdminPerformanceChart: React.FC<{
           );
         })}
 
-        {/* Animated Trend Lines (Multi-Tutor shades of blue when consolidated, single brand area when filtered) */}
+        {/* Animated Trend Lines (Directional Green/Orange/Red segments; distinct tutor dot colors when consolidated) */}
         <g key={chartAnimationKey}>
           {isMultiTutorMode ? (
             plottedTutorSeries.map((series, sIdx) => {
               const isDimmed =
                 highlightedTutorId !== null && highlightedTutorId !== series.id;
               const isFocused = highlightedTutorId === series.id;
+              const segments = buildDirectionalSegments(
+                series.validPoints.map((p) => ({ x: p.x, y: p.y, value: p.value })),
+                paddingTop + chartH
+              );
               return (
                 <g
                   key={series.id}
                   style={{
-                    opacity: isDimmed ? 0.2 : 1,
+                    opacity: isDimmed ? 0.18 : 1,
                     transition: 'opacity 180ms ease',
                   }}
                 >
-                  {series.validPoints.length > 1 && (
+                  {segments.map((seg, segIdx) => (
                     <path
+                      key={`${series.id}-seg-${segIdx}`}
                       pathLength={1000}
-                      d={series.pathD}
+                      d={seg.d}
                       fill="none"
-                      stroke={series.color}
+                      stroke={seg.color}
                       strokeWidth={isFocused ? 3.25 : 2.35}
                       strokeLinecap="round"
                       strokeLinejoin="round"
                       className="chart-line-trace"
-                      style={{ animationDelay: `${(sIdx * 0.08).toFixed(2)}s` }}
+                      style={{ animationDelay: `${(sIdx * 0.08 + segIdx * 0.04).toFixed(2)}s` }}
                     />
-                  )}
+                  ))}
                   {series.validPoints.map((p, idx) => (
                     <circle
                       key={`${series.id}-dot-${idx}`}
                       cx={p.x}
                       cy={p.y}
-                      r={isFocused ? 4 : 3.15}
+                      r={isFocused ? 5 : 4.2}
                       fill={series.color}
                       stroke="white"
-                      strokeWidth="1.25"
+                      strokeWidth="1.5"
                       className="chart-marker-pop"
                       style={{ animationDelay: `${Math.min(1.2, 0.35 + sIdx * 0.06 + idx * 0.06)}s` }}
                     />
@@ -440,52 +453,61 @@ const InteractiveAdminPerformanceChart: React.FC<{
                 </g>
               );
             })
-          ) : (
-            <>
-              {validPoints.length > 1 && (
-                <>
-                  <path d={areaD} fill="url(#adminChartFill)" className="chart-area-reveal" />
-                  <path
-                    pathLength={1000}
-                    d={pathD}
-                    fill="none"
-                    stroke="var(--brand)"
-                    strokeWidth="5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    opacity="0.28"
-                    filter="url(#adminChartGlow)"
-                    className="chart-line-trace"
-                  />
-                  <path
-                    pathLength={1000}
-                    d={pathD}
-                    fill="none"
-                    stroke="var(--brand)"
-                    strokeWidth="2.75"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className="chart-line-trace"
-                  />
-                </>
-              )}
+          ) : (() => {
+            const segments = buildDirectionalSegments(
+              validPoints.map((p) => ({ x: p.x, y: p.y, value: p.value })),
+              paddingTop + chartH
+            );
+            return (
+              <>
+                {segments.map((seg, segIdx) => (
+                  <g key={`single-seg-${segIdx}`}>
+                    <path d={seg.areaD} fill={seg.color} fillOpacity="0.09" className="chart-area-reveal" />
+                    <path
+                      pathLength={1000}
+                      d={seg.d}
+                      fill="none"
+                      stroke={seg.color}
+                      strokeWidth="5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      opacity="0.22"
+                      filter="url(#adminChartGlow)"
+                      className="chart-line-trace"
+                    />
+                    <path
+                      pathLength={1000}
+                      d={seg.d}
+                      fill="none"
+                      stroke={seg.color}
+                      strokeWidth="2.75"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="chart-line-trace"
+                    />
+                  </g>
+                ))}
 
-              {/* Animated data point markers */}
-              {validPoints.map((p, idx) => (
-                <circle
-                  key={`data-dot-${idx}`}
-                  cx={p.x}
-                  cy={p.y}
-                  r="3.5"
-                  fill="var(--brand)"
-                  stroke="#B6D4F8"
-                  strokeWidth="1.5"
-                  className="chart-marker-pop"
-                  style={{ animationDelay: `${Math.min(1.2, 0.4 + idx * 0.08)}s` }}
-                />
-              ))}
-            </>
-          )}
+                {/* Animated data point markers */}
+                {validPoints.map((p, idx) => {
+                  const dotColor = getScoreRiskColorHex(p.value);
+                  return (
+                    <circle
+                      key={`data-dot-${idx}`}
+                      cx={p.x}
+                      cy={p.y}
+                      r="3.75"
+                      fill={dotColor}
+                      stroke="#FFFFFF"
+                      strokeWidth="1.5"
+                      className="chart-marker-pop"
+                      style={{ animationDelay: `${Math.min(1.2, 0.4 + idx * 0.08)}s` }}
+                    />
+                  );
+                })}
+              </>
+            );
+          })()}
         </g>
 
         {/* Milestone assessment dots (Single-tutor mode) */}
@@ -507,9 +529,9 @@ const InteractiveAdminPerformanceChart: React.FC<{
               y1={paddingTop}
               x2={points[hoveredIdx].x}
               y2={paddingTop + chartH}
-              stroke={isMultiTutorMode ? '#94A3B8' : 'var(--brand)'}
+              stroke="#94A3B8"
               strokeWidth="1.5"
-              strokeDasharray={isMultiTutorMode ? '3 3' : undefined}
+              strokeDasharray="3 3"
               opacity="0.75"
             />
             {isMultiTutorMode ? (
@@ -521,17 +543,20 @@ const InteractiveAdminPerformanceChart: React.FC<{
                 return (
                   <g key={`hover-${series.id}`} style={{ opacity: isDimmed ? 0.25 : 1 }}>
                     <circle cx={pt.x} cy={pt.y} r="7.5" fill={series.color} opacity="0.2" />
-                    <circle cx={pt.x} cy={pt.y} r="4.25" fill={series.color} stroke="white" strokeWidth="1.5" />
+                    <circle cx={pt.x} cy={pt.y} r="4.5" fill={series.color} stroke="white" strokeWidth="1.5" />
                   </g>
                 );
               })
             ) : (
-              points[hoveredIdx].y !== null && (
-                <>
-                  <circle cx={points[hoveredIdx].x} cy={points[hoveredIdx].y} r="4.5" fill="var(--brand)" />
-                  <circle cx={points[hoveredIdx].x} cy={points[hoveredIdx].y} r="8" fill="var(--brand)" opacity="0.25" />
-                </>
-              )
+              points[hoveredIdx].y !== null && points[hoveredIdx].value !== null && (() => {
+                const hoverColor = getScoreRiskColorHex(points[hoveredIdx].value as number);
+                return (
+                  <>
+                    <circle cx={points[hoveredIdx].x} cy={points[hoveredIdx].y} r="8" fill={hoverColor} opacity="0.22" />
+                    <circle cx={points[hoveredIdx].x} cy={points[hoveredIdx].y} r="4.5" fill={hoverColor} stroke="#FFFFFF" strokeWidth="1.5" />
+                  </>
+                );
+              })()
             )}
           </g>
         )}
@@ -1344,11 +1369,7 @@ export const AdminHome: React.FC = () => {
                     className={`text-xs sm:text-sm font-extrabold shrink-0 tabular-nums ${
                       !hasAttendanceData
                         ? 'text-gray-400 dark:text-slate-500'
-                        : overallAttendanceRate >= 81
-                        ? 'text-risk-low'
-                        : overallAttendanceRate >= 75
-                        ? 'text-risk-moderate'
-                        : 'text-risk-high'
+                        : getAttendanceRiskTextClass(overallAttendanceRate)
                     }`}
                   >
                     {!hasAttendanceData ? '—' : <AnimatedCounter value={overallAttendanceRate} suffix="%" />}
@@ -1365,11 +1386,7 @@ export const AdminHome: React.FC = () => {
                     className={`text-xs sm:text-sm font-extrabold shrink-0 tabular-nums ${
                       !hasScoreData
                         ? 'text-gray-400 dark:text-slate-500'
-                        : overallAvgScore >= 81
-                        ? 'text-risk-low'
-                        : overallAvgScore >= 75
-                        ? 'text-risk-moderate'
-                        : 'text-risk-high'
+                        : getScoreRiskTextClass(overallAvgScore)
                     }`}
                   >
                     {!hasScoreData ? '—' : <AnimatedCounter value={overallAvgScore} decimals={overallAvgScore % 1 !== 0 ? 1 : 0} suffix="%" />}
@@ -1677,12 +1694,12 @@ export const AdminHome: React.FC = () => {
                 {
                   label: 'Highest',
                   value: validTrendValues.length === 0 ? '—' : `${highestScore}%`,
-                  color: validTrendValues.length === 0 ? 'text-gray-400 dark:text-slate-500' : highestScore >= 81 ? 'text-risk-low' : highestScore >= 75 ? 'text-risk-moderate' : 'text-risk-high',
+                  color: validTrendValues.length === 0 ? 'text-gray-400 dark:text-slate-500' : getScoreRiskTextClass(highestScore),
                 },
                 {
                   label: 'Lowest',
                   value: validTrendValues.length === 0 ? '—' : `${lowestScore}%`,
-                  color: validTrendValues.length === 0 ? 'text-gray-400 dark:text-slate-500' : lowestScore >= 81 ? 'text-risk-low' : lowestScore >= 75 ? 'text-risk-moderate' : 'text-risk-high',
+                  color: validTrendValues.length === 0 ? 'text-gray-400 dark:text-slate-500' : getScoreRiskTextClass(lowestScore),
                 },
               ].map((stat) => (
                 <div key={stat.label} className="bg-gray-50/80 dark:bg-[#111111] p-2.5 rounded-lg border border-gray-100 dark:border-[#1A1A1A] text-center flex flex-col justify-center min-w-0">

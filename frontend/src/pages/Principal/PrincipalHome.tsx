@@ -21,7 +21,15 @@ import {
   getActiveSystemSemester,
   SemesterType,
 } from '../../utils/sessionDescriptionHelpers';
-import { buildCompositeTrendPoints, computeStudentRiskRows, type CompositeTrendPoint } from '../../utils/analyticsHelpers';
+import {
+  buildCompositeTrendPoints,
+  buildDirectionalSegments,
+  computeStudentRiskRows,
+  getAttendanceRiskTextClass,
+  getScoreRiskColorHex,
+  getScoreRiskTextClass,
+  type CompositeTrendPoint,
+} from '../../utils/analyticsHelpers';
 import { COMPOSITE_WEIGHTS, RISK_THRESHOLDS } from '../../config/academicConfig';
 import { SlidingPeriodToggle } from '../../components/SlidingTabs';
 import {
@@ -338,50 +346,63 @@ const InteractivePrincipalPerformanceChart: React.FC<{
           );
         })}
 
-        {/* Animated Brand Trend Line & Area */}
+        {/* Animated Directional Trend Line & Subtle Area */}
         <g key={chartAnimationKey}>
-          {validPoints.length > 1 && (
-            <>
-              <path d={areaD} fill="url(#principalChartFill)" className="chart-area-reveal" />
-              <path
-                pathLength={1000}
-                d={pathD}
-                fill="none"
-                stroke="var(--brand)"
-                strokeWidth="5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                opacity="0.28"
-                filter="url(#principalChartGlow)"
-                className="chart-line-trace"
-              />
-              <path
-                pathLength={1000}
-                d={pathD}
-                fill="none"
-                stroke="var(--brand)"
-                strokeWidth="2.75"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="chart-line-trace"
-              />
-            </>
-          )}
+          {(() => {
+            const segments = buildDirectionalSegments(
+              validPoints.map((p) => ({ x: p.x, y: p.y, value: p.value })),
+              paddingTop + chartH
+            );
+            return (
+              <>
+                {segments.map((seg, segIdx) => (
+                  <g key={`principal-seg-${segIdx}`}>
+                    <path d={seg.areaD} fill={seg.color} fillOpacity="0.09" className="chart-area-reveal" />
+                    <path
+                      pathLength={1000}
+                      d={seg.d}
+                      fill="none"
+                      stroke={seg.color}
+                      strokeWidth="5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      opacity="0.22"
+                      filter="url(#principalChartGlow)"
+                      className="chart-line-trace"
+                    />
+                    <path
+                      pathLength={1000}
+                      d={seg.d}
+                      fill="none"
+                      stroke={seg.color}
+                      strokeWidth="2.75"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="chart-line-trace"
+                    />
+                  </g>
+                ))}
 
-          {/* Animated data point markers */}
-          {validPoints.map((p, idx) => (
-            <circle
-              key={`data-dot-${idx}`}
-              cx={p.x}
-              cy={p.y}
-              r="3.5"
-              fill="var(--brand)"
-              stroke="#B6D4F8"
-              strokeWidth="1.5"
-              className="chart-marker-pop"
-              style={{ animationDelay: `${Math.min(1.2, 0.4 + idx * 0.08)}s` }}
-            />
-          ))}
+                {/* Animated data point markers */}
+                {validPoints.map((p, idx) => {
+                  const dotColor = getScoreRiskColorHex(p.value);
+                  return (
+                    <circle
+                      key={`data-dot-${idx}`}
+                      cx={p.x}
+                      cy={p.y}
+                      r="3.75"
+                      fill={dotColor}
+                      stroke="#FFFFFF"
+                      strokeWidth="1.5"
+                      className="chart-marker-pop"
+                      style={{ animationDelay: `${Math.min(1.2, 0.4 + idx * 0.08)}s` }}
+                    />
+                  );
+                })}
+              </>
+            );
+          })()}
         </g>
 
         {/* Milestone assessment dots */}
@@ -402,16 +423,20 @@ const InteractivePrincipalPerformanceChart: React.FC<{
               y1={paddingTop}
               x2={points[hoveredIdx].x}
               y2={paddingTop + chartH}
-              stroke="var(--brand)"
+              stroke="#94A3B8"
               strokeWidth="1.5"
-              opacity="0.7"
+              strokeDasharray="3 3"
+              opacity="0.75"
             />
-            {points[hoveredIdx].y !== null && (
-              <>
-                <circle cx={points[hoveredIdx].x} cy={points[hoveredIdx].y} r="4.5" fill="var(--brand)" />
-                <circle cx={points[hoveredIdx].x} cy={points[hoveredIdx].y} r="8" fill="var(--brand)" opacity="0.25" />
-              </>
-            )}
+            {points[hoveredIdx].y !== null && points[hoveredIdx].value !== null && (() => {
+              const hoverColor = getScoreRiskColorHex(points[hoveredIdx].value as number);
+              return (
+                <>
+                  <circle cx={points[hoveredIdx].x} cy={points[hoveredIdx].y} r="8" fill={hoverColor} opacity="0.22" />
+                  <circle cx={points[hoveredIdx].x} cy={points[hoveredIdx].y} r="4.5" fill={hoverColor} stroke="#FFFFFF" strokeWidth="1.5" />
+                </>
+              );
+            })()}
           </g>
         )}
 
@@ -483,7 +508,7 @@ const InteractivePrincipalPerformanceChart: React.FC<{
                   <span
                     className="text-sm font-extrabold"
                     style={{
-                      color: p.value >= 81 ? '#22C55E' : p.value >= 75 ? '#F59E0B' : '#EF4444',
+                      color: getScoreRiskColorHex(p.value),
                     }}
                   >
                     {p.value}%
@@ -1068,11 +1093,7 @@ export const PrincipalHome: React.FC = () => {
                   className={`text-xs sm:text-sm font-extrabold shrink-0 ${
                     !hasAttendanceData
                       ? 'text-gray-400 dark:text-slate-500'
-                      : overallAttendanceRate >= 81
-                      ? 'text-risk-low'
-                      : overallAttendanceRate >= 75
-                      ? 'text-risk-moderate'
-                      : 'text-risk-high'
+                      : getAttendanceRiskTextClass(overallAttendanceRate)
                   }`}
                 >
                   {!hasAttendanceData ? '—' : <AnimatedCounter value={overallAttendanceRate} suffix="%" />}
@@ -1086,11 +1107,7 @@ export const PrincipalHome: React.FC = () => {
                   className={`text-xs sm:text-sm font-extrabold shrink-0 ${
                     !hasScoreData
                       ? 'text-gray-400 dark:text-slate-500'
-                      : overallAvgScore >= 81
-                      ? 'text-risk-low'
-                      : overallAvgScore >= 75
-                      ? 'text-risk-moderate'
-                      : 'text-risk-high'
+                      : getScoreRiskTextClass(overallAvgScore)
                   }`}
                 >
                   {!hasScoreData ? '—' : <AnimatedCounter value={overallAvgScore} decimals={overallAvgScore % 1 !== 0 ? 1 : 0} suffix="%" />}
@@ -1341,11 +1358,7 @@ export const PrincipalHome: React.FC = () => {
                   color:
                     numericScores.length === 0
                       ? 'text-gray-400 dark:text-slate-500'
-                      : highestScore >= 81
-                      ? 'text-risk-low'
-                      : highestScore >= 75
-                      ? 'text-risk-moderate'
-                      : 'text-risk-high',
+                      : getScoreRiskTextClass(highestScore),
                 },
                 {
                   label: 'Lowest',
@@ -1353,11 +1366,7 @@ export const PrincipalHome: React.FC = () => {
                   color:
                     numericScores.length === 0
                       ? 'text-gray-400 dark:text-slate-500'
-                      : lowestScore >= 81
-                      ? 'text-risk-low'
-                      : lowestScore >= 75
-                      ? 'text-risk-moderate'
-                      : 'text-risk-high',
+                      : getScoreRiskTextClass(lowestScore),
                 },
               ].map((stat) => (
                 <div

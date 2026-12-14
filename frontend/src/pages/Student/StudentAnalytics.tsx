@@ -3,7 +3,13 @@ import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { authService } from '../../services/authService';
 import { academicService } from '../../services/academicService';
-import { computeStudentRiskRows, getRiskFactorText, type StudentRiskRow } from '../../utils/analyticsHelpers';
+import {
+  computeStudentRiskRows,
+  getAttendanceRiskTextClass,
+  getRiskFactorText,
+  getScoreRiskTextClass,
+  type StudentRiskRow,
+} from '../../utils/analyticsHelpers';
 import { isNotTakenGrade, getCompositeFormulaDescription, getRiskRangeDescriptions } from '../../config/academicConfig';
 import {
   AlertCircle,
@@ -58,17 +64,9 @@ const getTierCls = (tier: string) => {
 };
 
 
-const getAttendanceRateCls = (rate: number) => {
-  if (rate >= 81) return 'text-risk-low text-emerald-600 dark:text-emerald-400 font-semibold';
-  if (rate >= 75) return 'text-risk-moderate text-amber-600 dark:text-amber-400 font-semibold';
-  return 'text-risk-high text-rose-600 dark:text-rose-400 font-semibold';
-};
+const getAttendanceRateCls = (rate: number) => `${getAttendanceRiskTextClass(rate)} font-semibold`;
 
-const getScoreAvgCls = (score: number) => {
-  if (score >= 81) return 'text-risk-low text-emerald-600 dark:text-emerald-400 font-semibold';
-  if (score >= 70) return 'text-risk-moderate text-amber-600 dark:text-amber-400 font-semibold';
-  return 'text-risk-high text-rose-600 dark:text-rose-400 font-semibold';
-};
+const getScoreAvgCls = (score: number) => `${getScoreRiskTextClass(score)} font-semibold`;
 
 const getCompositeScoreCls = (tier: string) => {
   if (tier === 'High') return 'text-risk-high text-rose-600 dark:text-rose-400 font-semibold';
@@ -425,9 +423,9 @@ const DesktopRiskTrendChart: React.FC<{
             width={barWidth}
             height={chartHeight}
             fill="none"
-            stroke="#0052B7"
             strokeWidth="1.5"
-            opacity="0.8"
+            rx={2}
+            className="pointer-events-none stroke-black dark:stroke-white opacity-80"
           />
         )}
       </svg>
@@ -692,7 +690,7 @@ const MobileRiskTrendChart: React.FC<{
                   })}
                 </g>
 
-                {/* Hover outline ring */}
+                {/* Neutral hover outline ring */}
                 {isHovered && (
                   <rect
                     x={x - barWidth / 2 - 2}
@@ -700,10 +698,9 @@ const MobileRiskTrendChart: React.FC<{
                     width={barWidth + 4}
                     height={lowH + medH + highH + 4}
                     fill="none"
-                    stroke="#0052B7"
-                    strokeWidth="1.75"
+                    strokeWidth="1.5"
                     rx={4}
-                    className="pointer-events-none"
+                    className="pointer-events-none stroke-black dark:stroke-white opacity-80"
                   />
                 )}
 

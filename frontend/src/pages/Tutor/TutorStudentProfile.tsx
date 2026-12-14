@@ -7,6 +7,7 @@ import { userService } from '../../services/userService';
 import { getCompositeWeights, getRiskThresholds, generateSchoolYearWeeks } from '../../config/academicConfig';
 import { formatChartPeriodRange } from '../../utils/studentFormatters';
 import { formatTutorStudentNote } from '../../utils/academicRiskNotes';
+import { getAttendanceRiskTextClass, getScoreRiskTextClass } from '../../utils/analyticsHelpers';
 import type { StudentAcademicProfile, Grade, Attendance, StudentEditRequest, SchoolYear, User as UserType } from '../../types';
 
 const formatNumericProfileDate = (value?: string | null): string => {
@@ -367,7 +368,8 @@ export const TutorStudentProfile: React.FC = () => {
         descColor: 'text-gray-400 dark:text-slate-500',
       };
     }
-    if (calculatedAvgScore >= 81) {
+    const thresholds = getRiskThresholds();
+    if (calculatedAvgScore >= thresholds.lowMinComposite) {
       return {
         cardBg: 'risk-card-low',
         iconBg: 'risk-badge-low',
@@ -377,7 +379,7 @@ export const TutorStudentProfile: React.FC = () => {
         descColor: 'text-risk-low',
       };
     }
-    if (calculatedAvgScore >= 75) {
+    if (calculatedAvgScore >= thresholds.moderateMinComposite) {
       return {
         cardBg: 'risk-card-moderate',
         iconBg: 'risk-badge-moderate',
@@ -416,7 +418,8 @@ export const TutorStudentProfile: React.FC = () => {
         descColor: 'text-gray-400 dark:text-slate-500',
       };
     }
-    if (attendanceRate >= 81) {
+    const thresholds = getRiskThresholds();
+    if (attendanceRate >= thresholds.lowMinComposite) {
       return {
         cardBg: 'risk-card-low',
         iconBg: 'risk-badge-low',
@@ -426,7 +429,7 @@ export const TutorStudentProfile: React.FC = () => {
         descColor: 'text-risk-low',
       };
     }
-    if (attendanceRate >= 75) {
+    if (attendanceRate > thresholds.highAttendanceGate) {
       return {
         cardBg: 'risk-card-moderate',
         iconBg: 'risk-badge-moderate',
@@ -1074,11 +1077,7 @@ export const TutorStudentProfile: React.FC = () => {
                   <p
                     className={`text-2xl sm:text-3xl font-black mt-1 tracking-tight ${!hasAttendanceData
                       ? 'text-gray-900 dark:text-slate-100'
-                      : attendanceRate >= 81
-                        ? 'text-emerald-600 dark:text-emerald-400'
-                        : attendanceRate >= 75
-                          ? 'text-amber-600 dark:text-amber-400'
-                          : 'text-rose-600 dark:text-rose-400'
+                      : getAttendanceRiskTextClass(attendanceRate)
                       }`}
                   >
                     {hasAttendanceData ? (
@@ -1099,7 +1098,7 @@ export const TutorStudentProfile: React.FC = () => {
                       ATTENDANCE RATE TREND CHART
                     </h3>
                     <div className="flex sm:hidden items-center gap-1.5 shrink-0 whitespace-nowrap text-[9px] font-semibold text-gray-600 dark:text-slate-300">
-                      <span className="inline-flex items-center gap-1"><span className="inline-block h-1.5 w-1.5 rounded-full bg-[#0052B7] shrink-0" />Attendance Rate</span>
+                      <span className="inline-flex items-center gap-1"><span className="inline-block h-1.5 w-3.5 rounded-full bg-gradient-to-r from-[#22C55E] via-[#F59E0B] to-[#EF4444] shrink-0" />Attendance Rate</span>
                     </div>
                   </div>
                   <p className="mt-0.5 text-[10px] sm:text-xs font-bold text-gray-400 dark:text-slate-400 uppercase tracking-wider truncate">
@@ -1108,7 +1107,7 @@ export const TutorStudentProfile: React.FC = () => {
                 </div>
                 <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-3 w-full sm:w-auto shrink-0 flex-nowrap">
                   <div className="hidden sm:flex items-center gap-3 text-xs font-semibold text-gray-600 dark:text-slate-300">
-                    <span className="inline-flex items-center gap-1.5"><span className="inline-block h-2 w-2 rounded-full bg-[#0052B7]" />Attendance Rate</span>
+                    <span className="inline-flex items-center gap-1.5"><span className="inline-block h-1.5 w-4 rounded-full bg-gradient-to-r from-[#22C55E] via-[#F59E0B] to-[#EF4444]" />Attendance Rate</span>
                   </div>
                   <SlidingPeriodToggle
                     options={['day', 'week', 'month'] as const}
@@ -1201,11 +1200,7 @@ export const TutorStudentProfile: React.FC = () => {
                   <p
                     className={`text-2xl sm:text-3xl font-black mt-1 tracking-tight ${!hasScoreData
                       ? 'text-gray-900 dark:text-slate-100'
-                      : calculatedAvgScore >= 81
-                        ? 'text-emerald-600 dark:text-emerald-400'
-                        : calculatedAvgScore >= 70
-                          ? 'text-amber-600 dark:text-amber-400'
-                          : 'text-rose-600 dark:text-rose-400'
+                      : getScoreRiskTextClass(calculatedAvgScore)
                       }`}
                   >
                     {hasScoreData ? (
@@ -1226,7 +1221,7 @@ export const TutorStudentProfile: React.FC = () => {
                       SCORE TREND CHART
                     </h3>
                     <div className="flex sm:hidden items-center gap-1.5 shrink-0 whitespace-nowrap text-[9px] font-semibold text-gray-600 dark:text-slate-300">
-                      <span className="inline-flex items-center gap-1"><span className="inline-block h-1.5 w-1.5 rounded-full bg-[#0052B7] shrink-0" />Average Score Rate</span>
+                      <span className="inline-flex items-center gap-1"><span className="inline-block h-1.5 w-3.5 rounded-full bg-gradient-to-r from-[#22C55E] via-[#F59E0B] to-[#EF4444] shrink-0" />Average Score Rate</span>
                     </div>
                   </div>
                   <p className="mt-0.5 text-[10px] sm:text-xs font-bold text-gray-400 dark:text-slate-400 uppercase tracking-wider truncate">
@@ -1235,7 +1230,7 @@ export const TutorStudentProfile: React.FC = () => {
                 </div>
                 <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-3 w-full sm:w-auto shrink-0 flex-nowrap">
                   <div className="hidden sm:flex items-center gap-3 text-xs font-semibold text-gray-600 dark:text-slate-300">
-                    <span className="inline-flex items-center gap-1.5"><span className="inline-block h-2 w-2 rounded-full bg-[#0052B7]" />Average Score Rate</span>
+                    <span className="inline-flex items-center gap-1.5"><span className="inline-block h-1.5 w-4 rounded-full bg-gradient-to-r from-[#22C55E] via-[#F59E0B] to-[#EF4444]" />Average Score Rate</span>
                   </div>
                   <SlidingPeriodToggle
                     options={['day', 'week', 'month'] as const}

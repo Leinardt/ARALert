@@ -81,6 +81,101 @@ export const getRiskColorHex = (riskTier?: string | null): string => {
   }
 };
 
+/**
+ * Shared risk text class for academic score or composite percentages.
+ * Aligns with active getRiskThresholds():
+ * - Low (Green):      >= lowMinComposite (86%)
+ * - Moderate (Orange): >= moderateMinComposite (70%) and < lowMinComposite
+ * - High (Red):       < moderateMinComposite (< 70%)
+ */
+export const getScoreRiskTextClass = (score: number): string => {
+  const { lowMinComposite, moderateMinComposite } = getRiskThresholds();
+  if (score >= lowMinComposite) return 'text-risk-low';
+  if (score >= moderateMinComposite) return 'text-risk-moderate';
+  return 'text-risk-high';
+};
+
+/**
+ * Shared risk text class for attendance rate percentages.
+ * Aligns with active getRiskThresholds():
+ * - Low (Green):      >= lowMinComposite (86%)
+ * - Moderate (Orange): > highAttendanceGate (75%) and < lowMinComposite
+ * - High (Red):       <= highAttendanceGate (<= 75%)
+ */
+export const getAttendanceRiskTextClass = (rate: number): string => {
+  const { lowMinComposite, highAttendanceGate } = getRiskThresholds();
+  if (rate >= lowMinComposite) return 'text-risk-low';
+  if (rate > highAttendanceGate) return 'text-risk-moderate';
+  return 'text-risk-high';
+};
+
+/**
+ * Shared hex color for academic score or composite values (tooltips / SVG).
+ */
+export const getScoreRiskColorHex = (score: number): string => {
+  const { lowMinComposite, moderateMinComposite } = getRiskThresholds();
+  if (score >= lowMinComposite) return '#22C55E';
+  if (score >= moderateMinComposite) return '#F59E0B';
+  return '#EF4444';
+};
+
+/**
+ * Shared hex color for attendance rate values (tooltips / SVG).
+ */
+export const getAttendanceRiskColorHex = (rate: number): string => {
+  const { lowMinComposite, highAttendanceGate } = getRiskThresholds();
+  if (rate >= lowMinComposite) return '#22C55E';
+  if (rate > highAttendanceGate) return '#F59E0B';
+  return '#EF4444';
+};
+
+export interface DirectionalCurveSegment {
+  d: string;
+  areaD: string;
+  color: string;
+  direction: 'up' | 'flat' | 'down';
+}
+
+/**
+ * Trend segment direction color:
+ * - Ascending (toValue > fromValue): Green (#22C55E)
+ * - Flat (toValue === fromValue):    Orange (#F59E0B)
+ * - Descending (toValue < fromValue): Red (#EF4444)
+ */
+export const getTrendSegmentColor = (
+  fromValue: number,
+  toValue: number
+): { color: string; direction: 'up' | 'flat' | 'down' } => {
+  const diff = Number((toValue - fromValue).toFixed(2));
+  if (diff > 0) return { color: '#22C55E', direction: 'up' };
+  if (diff < 0) return { color: '#EF4444', direction: 'down' };
+  return { color: '#F59E0B', direction: 'flat' };
+};
+
+/**
+ * Builds per-segment cubic-Bezier paths with directional colors (Green/Orange/Red)
+ * and matching baseline-closed area paths.
+ */
+export const buildDirectionalSegments = (
+  points: Array<{ x: number; y: number; value: number }>,
+  baselineY: number
+): DirectionalCurveSegment[] => {
+  const segments: DirectionalCurveSegment[] = [];
+  for (let i = 1; i < points.length; i++) {
+    const p0 = points[i - 1];
+    const p1 = points[i];
+    const cp1x = p0.x + (p1.x - p0.x) / 3;
+    const cp1y = p0.y;
+    const cp2x = p1.x - (p1.x - p0.x) / 3;
+    const cp2y = p1.y;
+    const d = `M ${p0.x} ${p0.y} C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${p1.x} ${p1.y}`;
+    const areaD = `${d} L ${p1.x} ${baselineY} L ${p0.x} ${baselineY} Z`;
+    const { color, direction } = getTrendSegmentColor(p0.value, p1.value);
+    segments.push({ d, areaD, color, direction });
+  }
+  return segments;
+};
+
 const toArray = <T>(value: unknown): T[] => {
   if (Array.isArray(value)) return value as T[];
   if (value && typeof value === 'object' && Array.isArray((value as any).results)) {
