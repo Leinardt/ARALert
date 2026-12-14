@@ -35,7 +35,7 @@ import { matchesSearch } from '../../utils/searchHelpers';
 import { AnimatedCounter } from '../../components/AnimatedCounter';
 import { TutorCohortFilter } from '../../components/TutorCohortFilter';
 import { ExportAnalyticsReportModal } from '../../components/ExportAnalyticsReportModal';
-import { SlidingTabBar, SlidingPeriodToggle } from '../../components/SlidingTabs';
+import { SlidingPeriodToggle } from '../../components/SlidingTabs';
 import {
   useTutorCohortFilter,
   isStudentInCohort,
@@ -1659,10 +1659,20 @@ const StudentRiskFilter: React.FC<{ rows: ExtendedRiskRow[]; value: RiskScope; o
 };
 
 const getAralBadge = (level?: string | null) => {
-  const formatted = level ? level.toUpperCase() : 'BASIC';
+  const full = level ? level.toUpperCase() : 'BASIC';
+  const short = full.includes('SUMMER')
+    ? 'SMR'
+    : full.includes('PLUS')
+      ? 'PLS'
+      : full.includes('BASIC')
+        ? 'BSC'
+        : full;
   return (
-    <span className="text-[11px] font-bold text-gray-800 dark:text-slate-200 uppercase tracking-wide">
-      {formatted}
+    <span
+      title={full}
+      className="text-[10px] xl:text-[10.5px] font-bold text-gray-800 dark:text-slate-200 uppercase tracking-wide whitespace-nowrap"
+    >
+      {short}
     </span>
   );
 };
@@ -1680,6 +1690,13 @@ export const TutorAnalytics: React.FC = () => {
     const requestedTab = new URLSearchParams(window.location.search).get('tab');
     return requestedTab === 'overall' || requestedTab === 'attendance' || requestedTab === 'score' ? requestedTab : 'overall';
   });
+
+  useEffect(() => {
+    const requestedTab = new URLSearchParams(location.search).get('tab');
+    const nextTab: AnalyticsTab =
+      requestedTab === 'attendance' || requestedTab === 'score' ? requestedTab : 'overall';
+    setActiveAnalyticsTab(nextTab);
+  }, [location.search]);
 
   useEffect(() => {
     if (location.hash !== '#student-performance-details') {
@@ -2313,14 +2330,14 @@ export const TutorAnalytics: React.FC = () => {
   const SortHeader: React.FC<{ field: string; children: React.ReactNode; align?: 'left' | 'center' | 'right'; className?: string; activeField?: string | null; ascending?: boolean; onSort?: (field: string) => void }> = ({ field, children, align = 'left', className = '', activeField = sortField, ascending = sortAsc, onSort = (value) => handleSort(value as OverallSortField) }) => (
     <th
       onClick={() => onSort(field)}
-      className={`sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-3 text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 cursor-pointer hover:text-gray-900 dark:hover:text-white transition-colors select-none ${align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left'} ${className}`.trim()}
+      className={`sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 cursor-pointer hover:text-gray-900 dark:hover:text-white transition-colors select-none whitespace-nowrap ${align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left'} ${className}`.trim()}
     >
-      <span className={`inline-flex items-center gap-1 ${align === 'right' ? 'justify-end' : align === 'center' ? 'justify-center' : ''}`}>
+      <span className={`inline-flex items-center gap-0.5 ${align === 'right' ? 'justify-end' : align === 'center' ? 'justify-center' : ''}`}>
         {children}
         {activeField === field ? (
-          ascending ? <ChevronUp className="w-3.5 h-3.5 text-gray-700 dark:text-slate-200" /> : <ChevronDown className="w-3.5 h-3.5 text-gray-700 dark:text-slate-200" />
+          ascending ? <ChevronUp className="w-3 h-3 text-gray-700 dark:text-slate-200 shrink-0" /> : <ChevronDown className="w-3 h-3 text-gray-700 dark:text-slate-200 shrink-0" />
         ) : (
-          <ArrowUpDown className="w-3.5 h-3.5 opacity-40 text-gray-500" />
+          <ArrowUpDown className="w-3 h-3 opacity-40 text-gray-500 shrink-0" />
         )}
       </span>
     </th>
@@ -2329,13 +2346,6 @@ export const TutorAnalytics: React.FC = () => {
   if (isLoading) {
     return (
       <div className="space-y-4 skeleton-container" style={{ fontFamily: "'Poppins', -apple-system, BlinkMacSystemFont, sans-serif" }}>
-        {/* ── View Tab Switcher Skeleton ── */}
-        <div className="flex w-full rounded-md bg-gray-100 dark:bg-[#111111] p-0.5 gap-0.5 animate-pulse skeleton-row-1">
-          <div className="h-8 flex-1 rounded-sm bg-gray-200 dark:bg-gray-800" />
-          <div className="h-8 flex-1 rounded-sm bg-gray-200 dark:bg-gray-800" />
-          <div className="h-8 flex-1 rounded-sm bg-gray-200 dark:bg-gray-800" />
-        </div>
-
         {/* ── 3 Summary KPI Cards Skeleton ── */}
         <div className="grid gap-3 sm:grid-cols-3 skeleton-row-1">
           {[1, 2, 3].map((i) => (
@@ -2453,17 +2463,6 @@ export const TutorAnalytics: React.FC = () => {
         title="CURRENT CLASS FOR VIEW"
       />
 
-      {/* ── View Tab Switcher ── */}
-      <SlidingTabBar
-        tabs={[
-          { id: 'overall', label: 'Overall' },
-          { id: 'attendance', label: 'Attendance' },
-          { id: 'score', label: 'Score' },
-        ] as const}
-        activeTab={activeAnalyticsTab}
-        onChange={setActiveAnalyticsTab}
-        ariaLabel="Analytics view"
-      />
       <div key={activeAnalyticsTab} className="tab-panel-enter space-y-4 sm:space-y-6">
           {/* ── Overall Tab Content ── */}
           {activeAnalyticsTab === 'overall' && (
@@ -2630,6 +2629,13 @@ export const TutorAnalytics: React.FC = () => {
                         <span>Export Analytics Report</span>
                       </button>
                     </div>
+                  </div>
+
+                  {/* Compact ARAL Level Legend Strip */}
+                  <div className="px-3.5 sm:px-5 py-1.5 bg-slate-50/80 dark:bg-[#141414] border-b border-gray-100 dark:border-[#1A1A1A] flex flex-wrap items-center gap-x-3.5 gap-y-0.5 text-[10px] text-gray-500 dark:text-slate-400">
+                    <span>
+                      <strong className="font-semibold text-gray-700 dark:text-slate-300">Level:</strong> BSC (Basic), PLS (Plus), SMR (Summer)
+                    </span>
                   </div>
 
                   {filteredAndSortedRows.length === 0 ? (
@@ -2831,57 +2837,57 @@ export const TutorAnalytics: React.FC = () => {
                         </table>
                       </div>
 
-                      {/* Desktop View (>= 768px): Original full table */}
-                      <div className="hidden md:block overflow-x-auto mobile-scroll-table -mx-1 sm:mx-0 px-1 sm:px-0">
-                        <table className="min-w-[1050px] divide-y divide-gray-100 dark:divide-[#1A1A1A] text-sm font-normal w-full" style={{ fontFamily: "'Poppins', -apple-system, BlinkMacSystemFont, sans-serif" }}>
-                        <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] shadow-xs">
-                          <tr className="divide-x divide-gray-100 dark:divide-[#1A1A1A] bg-gray-50 dark:bg-[#111111]">
-                            <SortHeader field="student" className="w-[20%] min-w-[200px]">Student</SortHeader>
+                      {/* Desktop View (>= 768px): Compact Single-Screen Table */}
+                      <div className="hidden md:block overflow-x-auto table-scroll-container mobile-scroll-table w-full">
+                        <table className="w-full divide-y divide-gray-100 dark:divide-[#1A1A1A] text-left text-[10px] xl:text-[10.5px] leading-tight font-normal" style={{ fontFamily: "'Poppins', -apple-system, BlinkMacSystemFont, sans-serif" }}>
+                        <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] shadow-xs">
+                          <tr className="divide-x divide-gray-100 dark:divide-[#1A1A1A] bg-gray-50 dark:bg-[#151515]">
+                            <SortHeader field="student">Student</SortHeader>
                             {hasMultipleOverallAralLevels ? (
-                              <SortHeader field="aralLevel">ARAL Level</SortHeader>
+                              <SortHeader field="aralLevel" align="center" className="px-1.5">Level</SortHeader>
                             ) : (
-                              <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 select-none">ARAL Level</th>
+                              <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-1.5 py-1.5 text-center text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 select-none whitespace-nowrap">Level</th>
                             )}
-                            <SortHeader field="attendanceRate" align="right">Average Attendance Rate</SortHeader>
-                            <SortHeader field="scoreAvg" align="right">Average Score Rate</SortHeader>
-                            <SortHeader field="compositeScore" align="right">COMPOSITE RATING</SortHeader>
-                            <SortHeader field="riskTier">Risk Level</SortHeader>
-                            <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 min-w-[190px]">RISK FACTOR</th>
-                            <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 min-w-[240px]">RISK LEVEL REMARKS</th>
+                            <SortHeader field="attendanceRate" align="right">Avg. Att.</SortHeader>
+                            <SortHeader field="scoreAvg" align="right">Avg. Score</SortHeader>
+                            <SortHeader field="compositeScore" align="right">Composite</SortHeader>
+                            <SortHeader field="riskTier" align="center">Risk Level</SortHeader>
+                            <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap">Risk Factor</th>
+                            <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap">Risk Level Remarks</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A] bg-white dark:bg-[#0A0A0A]">
+                        <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A]">
                           {filteredAndSortedRows.map((row) => (
-                            <tr key={row.student.id} className="divide-x divide-gray-100 dark:divide-[#1A1A1A] transition-colors hover:bg-gray-50/80 dark:hover:bg-white/5">
-                              <td className="px-4 py-3 align-middle">
-                                <div>
-                                  <div className="font-bold text-gray-900 dark:text-slate-100 text-xs sm:text-[13px] tracking-tight whitespace-nowrap">{row.student.full_name}</div>
+                            <tr key={row.student.id} className="divide-x divide-gray-100 dark:divide-[#1A1A1A] odd:bg-white even:bg-slate-50/75 dark:odd:bg-[#0A0A0A] dark:even:bg-[#141414] transition-colors hover:bg-blue-50/40 dark:hover:bg-white/[0.04]">
+                              <td className="px-2 py-1.5 align-middle">
+                                <div className="font-semibold text-gray-900 dark:text-slate-100 whitespace-nowrap" title={row.student.full_name}>
+                                  {row.student.full_name}
                                 </div>
                               </td>
-                              <td className="px-4 py-3 align-middle">{getAralBadge(row.student.aral_level)}</td>
-                              <td className="px-4 py-3 align-middle text-right tabular-nums whitespace-nowrap">
-                                <span className={`text-xs tabular-nums ${getAttendanceRateCls(row.attendanceRate)}`}>
+                              <td className="px-1.5 py-1.5 align-middle text-center whitespace-nowrap">{getAralBadge(row.student.aral_level)}</td>
+                              <td className="px-2 py-1.5 align-middle text-right tabular-nums whitespace-nowrap">
+                                <span className={`tabular-nums ${getAttendanceRateCls(row.attendanceRate)}`}>
                                   {smartPct(row.attendanceRate)}%
                                 </span>
                               </td>
-                              <td className="px-4 py-3 align-middle text-right tabular-nums whitespace-nowrap">
-                                <span className={`text-xs tabular-nums ${getScoreAvgCls(row.scoreAvg)}`}>
+                              <td className="px-2 py-1.5 align-middle text-right tabular-nums whitespace-nowrap">
+                                <span className={`tabular-nums ${getScoreAvgCls(row.scoreAvg)}`}>
                                   {smartPct(row.scoreAvg)}%
                                 </span>
                               </td>
-                              <td className="px-4 py-3 align-middle text-right tabular-nums whitespace-nowrap">
-                                <span className={`text-xs tabular-nums ${getCompositeScoreCls(row.riskTier)}`}>
+                              <td className="px-2 py-1.5 align-middle text-right tabular-nums whitespace-nowrap">
+                                <span className={`tabular-nums ${getCompositeScoreCls(row.riskTier)}`}>
                                   {smartPct(row.compositeScore)}%
                                 </span>
                               </td>
-                              <td className="px-4 py-3 align-middle">
-                                <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[10.5px] font-extrabold uppercase tracking-wider border ${getTierCls(row.riskTier)}`}>
+                              <td className="px-1.5 py-1.5 align-middle text-center whitespace-nowrap">
+                                <span className={`inline-flex rounded-full px-2 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wide border ${getTierCls(row.riskTier)}`}>
                                   {row.riskTier}
                                 </span>
                               </td>
-                              <td className="px-4 py-3 align-middle">
+                              <td className="px-2 py-1.5 align-middle">
                                 <span
-                                  className={`inline-flex items-center rounded px-2.5 py-1 text-[10.5px] font-medium leading-snug border ${
+                                  className={`inline-flex items-center rounded px-1.5 py-0.5 text-[9.5px] xl:text-[10px] font-medium leading-snug border ${
                                     row.riskTier === 'High'
                                       ? 'bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-200'
                                       : row.riskTier === 'Moderate' || row.riskTier === 'Medium'
@@ -2892,45 +2898,45 @@ export const TutorAnalytics: React.FC = () => {
                                   {getRiskFactorText(row)}
                                 </span>
                               </td>
-                              <td className="px-4 py-3 align-middle">
+                              <td className="px-2 py-1.5 align-middle">
                                 {row.riskTier === 'High' ? (
-                                  <div className="flex flex-wrap items-center gap-1.5">
+                                  <div className="flex flex-wrap items-center gap-1">
                                     {row.neededPresentAttendance > 0 && (
-                                      <span className="inline-flex items-center rounded bg-rose-50 px-2 py-0.5 text-[10.5px] font-bold text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-300 uppercase tracking-tight">
+                                      <span className="inline-flex items-center rounded bg-rose-50 px-1.5 py-0.5 text-[9.5px] font-bold text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-300 uppercase tracking-tight">
                                         Need +{row.neededPresentAttendance} more Present records to improve risk level
                                       </span>
                                     )}
                                     {row.neededPassedScores > 0 && (
-                                      <span className="inline-flex items-center rounded bg-rose-50 px-2 py-0.5 text-[10.5px] font-bold text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-300 uppercase tracking-tight">
+                                      <span className="inline-flex items-center rounded bg-rose-50 px-1.5 py-0.5 text-[9.5px] font-bold text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-300 uppercase tracking-tight">
                                         Need +{row.neededPassedScores} more Passed records to improve risk level
                                       </span>
                                     )}
                                     {row.neededPresentAttendance === 0 && row.neededPassedScores === 0 && (
-                                      <span className="inline-flex items-center rounded bg-rose-50 px-2 py-0.5 text-[10.5px] font-bold text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-300 uppercase tracking-tight">
+                                      <span className="inline-flex items-center rounded bg-rose-50 px-1.5 py-0.5 text-[9.5px] font-bold text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-300 uppercase tracking-tight">
                                         Need +1 more Passed record to improve risk level
                                       </span>
                                     )}
                                   </div>
                                 ) : (row.riskTier === 'Moderate' || row.riskTier === 'Medium') ? (
-                                  <div className="flex flex-wrap items-center gap-1.5">
+                                  <div className="flex flex-wrap items-center gap-1">
                                     {row.neededPresentAttendance > 0 && (
-                                      <span className="inline-flex items-center rounded bg-amber-50 px-2 py-0.5 text-[10.5px] font-bold text-amber-700 border border-amber-200 dark:bg-amber-950/30 dark:border-amber-900/40 dark:text-amber-300 uppercase tracking-tight">
+                                      <span className="inline-flex items-center rounded bg-amber-50 px-1.5 py-0.5 text-[9.5px] font-bold text-amber-700 border border-amber-200 dark:bg-amber-950/30 dark:border-amber-900/40 dark:text-amber-300 uppercase tracking-tight">
                                         Need +{row.neededPresentAttendance} more Present records to improve risk level
                                       </span>
                                     )}
                                     {row.neededPassedScores > 0 && (
-                                      <span className="inline-flex items-center rounded bg-amber-50 px-2 py-0.5 text-[10.5px] font-bold text-amber-700 border border-amber-200 dark:bg-amber-950/30 dark:border-amber-900/40 dark:text-amber-300 uppercase tracking-tight">
+                                      <span className="inline-flex items-center rounded bg-amber-50 px-1.5 py-0.5 text-[9.5px] font-bold text-amber-700 border border-amber-200 dark:bg-amber-950/30 dark:border-amber-900/40 dark:text-amber-300 uppercase tracking-tight">
                                         Need +{row.neededPassedScores} more Passed records to improve risk level
                                       </span>
                                     )}
                                     {row.neededPresentAttendance === 0 && row.neededPassedScores === 0 && (
-                                      <span className="inline-flex items-center rounded bg-amber-50 px-2 py-0.5 text-[10.5px] font-bold text-amber-700 border border-amber-200 dark:bg-amber-950/30 dark:border-amber-900/40 dark:text-amber-300 uppercase tracking-tight">
+                                      <span className="inline-flex items-center rounded bg-amber-50 px-1.5 py-0.5 text-[9.5px] font-bold text-amber-700 border border-amber-200 dark:bg-amber-950/30 dark:border-amber-900/40 dark:text-amber-300 uppercase tracking-tight">
                                         Moderate Standing (On Track)
                                       </span>
                                     )}
                                   </div>
                                 ) : (
-                                  <span className="inline-flex items-center rounded bg-emerald-50 px-2 py-0.5 text-[10.5px] font-bold text-emerald-700 border border-emerald-200 dark:bg-emerald-950/30 dark:border-emerald-900/40 dark:text-emerald-300 uppercase tracking-tight">
+                                  <span className="inline-flex items-center rounded bg-emerald-50 px-1.5 py-0.5 text-[9.5px] font-bold text-emerald-700 border border-emerald-200 dark:bg-emerald-950/30 dark:border-emerald-900/40 dark:text-emerald-300 uppercase tracking-tight">
                                     On Track (Safe Standing)
                                   </span>
                                 )}
@@ -3068,6 +3074,13 @@ export const TutorAnalytics: React.FC = () => {
                     </div>
                   </div>
 
+                  {/* Compact ARAL Level Legend Strip */}
+                  <div className="px-3.5 sm:px-5 py-1.5 bg-slate-50/80 dark:bg-[#141414] border-b border-gray-100 dark:border-[#1A1A1A] flex flex-wrap items-center gap-x-3.5 gap-y-0.5 text-[10px] text-gray-500 dark:text-slate-400">
+                    <span>
+                      <strong className="font-semibold text-gray-700 dark:text-slate-300">Level:</strong> BSC (Basic), PLS (Plus), SMR (Summer)
+                    </span>
+                  </div>
+
                   {/* Mobile View (< 768px): Mobile-optimized table with sealed sticky student column */}
                   <div className="md:hidden overflow-x-auto mobile-scroll-table rounded-b-md bg-white dark:bg-[#111111]">
                     <table className="min-w-[460px] w-full border-separate border-spacing-0 text-xs" style={{ fontFamily: "'Poppins', -apple-system, BlinkMacSystemFont, sans-serif" }}>
@@ -3182,23 +3195,23 @@ export const TutorAnalytics: React.FC = () => {
                     </table>
                   </div>
 
-                  {/* Desktop View (>= 768px): Original full table */}
-                  <div className="hidden md:block overflow-x-auto mobile-scroll-table -mx-1 sm:mx-0 px-1 sm:px-0">
-                    <table className="min-w-[760px] w-full divide-y divide-gray-100 dark:divide-[#1A1A1A] text-sm font-normal" style={{ fontFamily: "'Poppins', -apple-system, BlinkMacSystemFont, sans-serif" }}>
-                      <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] shadow-xs">
-                        <tr className="divide-x divide-gray-100 dark:divide-[#1A1A1A] bg-gray-50 dark:bg-[#111111]">
+                  {/* Desktop View (>= 768px): Compact Single-Screen Table */}
+                  <div className="hidden md:block overflow-x-auto table-scroll-container mobile-scroll-table w-full">
+                    <table className="w-full divide-y divide-gray-100 dark:divide-[#1A1A1A] text-left text-[10px] xl:text-[10.5px] leading-tight font-normal" style={{ fontFamily: "'Poppins', -apple-system, BlinkMacSystemFont, sans-serif" }}>
+                      <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] shadow-xs">
+                        <tr className="divide-x divide-gray-100 dark:divide-[#1A1A1A] bg-gray-50 dark:bg-[#151515]">
                           <SortHeader field="student" activeField={attendanceSortField} ascending={attendanceSortAsc} onSort={(field) => handleDetailSort(field as AttendanceDetailSortField, attendanceSortField, setAttendanceSortField, setAttendanceSortAsc, attendanceSortAsc)}>Student</SortHeader>
                           {hasMultipleAttendanceAralLevels ? (
-                            <SortHeader field="aralLevel" activeField={attendanceSortField} ascending={attendanceSortAsc} onSort={(field) => handleDetailSort(field as AttendanceDetailSortField, attendanceSortField, setAttendanceSortField, setAttendanceSortAsc, attendanceSortAsc)}>ARAL Level</SortHeader>
+                            <SortHeader field="aralLevel" align="center" className="px-1.5" activeField={attendanceSortField} ascending={attendanceSortAsc} onSort={(field) => handleDetailSort(field as AttendanceDetailSortField, attendanceSortField, setAttendanceSortField, setAttendanceSortAsc, attendanceSortAsc)}>Level</SortHeader>
                           ) : (
-                            <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-3 text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 select-none text-left">ARAL Level</th>
+                            <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-1.5 py-1.5 text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 select-none text-center whitespace-nowrap">Level</th>
                           )}
                           <SortHeader field="present" align="right" activeField={attendanceSortField} ascending={attendanceSortAsc} onSort={(field) => handleDetailSort(field as AttendanceDetailSortField, attendanceSortField, setAttendanceSortField, setAttendanceSortAsc, attendanceSortAsc)}>Total Present</SortHeader>
-                          <SortHeader field="absent" align="right" activeField={attendanceSortField} ascending={attendanceSortAsc} onSort={(field) => handleDetailSort(field as AttendanceDetailSortField, attendanceSortField, setAttendanceSortField, setAttendanceSortAsc, attendanceSortAsc)}>Total Absent</SortHeader>
-                          <SortHeader field="attendanceAverage" align="right" activeField={attendanceSortField} ascending={attendanceSortAsc} onSort={(field) => handleDetailSort(field as AttendanceDetailSortField, attendanceSortField, setAttendanceSortField, setAttendanceSortAsc, attendanceSortAsc)}>Average Attendance Rate</SortHeader>
+                          <SortHeader field="absent" align="right" activeField={attendanceSortField} ascending={attendanceSortAsc} onSort={(field) => handleDetailSort(field as AttendanceDetailSortField, attendanceSortField, setAttendanceSortField, setAttendanceSortAsc, attendanceSortAsc)}>Total Absences</SortHeader>
+                          <SortHeader field="attendanceAverage" align="right" activeField={attendanceSortField} ascending={attendanceSortAsc} onSort={(field) => handleDetailSort(field as AttendanceDetailSortField, attendanceSortField, setAttendanceSortField, setAttendanceSortAsc, attendanceSortAsc)}>Avg. Attendance Rate</SortHeader>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A] bg-white dark:bg-[#0A0A0A]">{attendanceDetails.length === 0 ? <tr><td colSpan={5} className="px-4 py-10 text-center text-xs text-gray-400">No students found</td></tr> : attendanceDetails.map((row, idx) => <tr key={`${row.student.id}-${idx}`} className="divide-x divide-gray-100 dark:divide-[#1A1A1A] transition-colors hover:bg-gray-50/80 dark:hover:bg-white/5"><td className="px-4 py-3 font-bold text-gray-900 dark:text-slate-100 text-xs sm:text-[13px] tracking-tight">{row.student.full_name}</td><td className="px-4 py-3">{getAralBadge(row.student.aral_level)}</td><td className="px-4 py-3 text-right tabular-nums font-mono font-bold text-emerald-600 dark:text-emerald-400 text-xs">{row.present}</td><td className="px-4 py-3 text-right tabular-nums font-mono font-bold text-rose-600 dark:text-rose-400 text-xs">{row.absent}</td><td className="px-4 py-3 text-right tabular-nums font-normal"><span className={`text-xs tabular-nums ${getAttendanceRateCls(row.attendanceAverage)}`}>{smartPct(row.attendanceAverage)}%</span></td></tr>)}</tbody>
+                      <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A]">{attendanceDetails.length === 0 ? <tr><td colSpan={5} className="px-4 py-10 text-center text-xs text-gray-400">No students found</td></tr> : attendanceDetails.map((row, idx) => <tr key={`${row.student.id}-${idx}`} className="divide-x divide-gray-100 dark:divide-[#1A1A1A] odd:bg-white even:bg-slate-50/75 dark:odd:bg-[#0A0A0A] dark:even:bg-[#141414] transition-colors hover:bg-blue-50/40 dark:hover:bg-white/[0.04]"><td className="px-2 py-1.5 font-semibold text-gray-900 dark:text-slate-100 whitespace-nowrap">{row.student.full_name}</td><td className="px-1.5 py-1.5 text-center whitespace-nowrap">{getAralBadge(row.student.aral_level)}</td><td className="px-2 py-1.5 text-right tabular-nums font-mono font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">{row.present}</td><td className="px-2 py-1.5 text-right tabular-nums font-mono font-bold text-rose-600 dark:text-rose-400 whitespace-nowrap">{row.absent}</td><td className="px-2 py-1.5 text-right tabular-nums font-normal whitespace-nowrap"><span className={`tabular-nums ${getAttendanceRateCls(row.attendanceAverage)}`}>{smartPct(row.attendanceAverage)}%</span></td></tr>)}</tbody>
                     </table>
                   </div>
                 </div>
@@ -3351,6 +3364,13 @@ export const TutorAnalytics: React.FC = () => {
                     </div>
                   </div>
 
+                  {/* Compact ARAL Level Legend Strip */}
+                  <div className="px-3.5 sm:px-5 py-1.5 bg-slate-50/80 dark:bg-[#141414] border-b border-gray-100 dark:border-[#1A1A1A] flex flex-wrap items-center gap-x-3.5 gap-y-0.5 text-[10px] text-gray-500 dark:text-slate-400">
+                    <span>
+                      <strong className="font-semibold text-gray-700 dark:text-slate-300">Level:</strong> BSC (Basic), PLS (Plus), SMR (Summer)
+                    </span>
+                  </div>
+
                   {/* Mobile View (< 768px): Mobile-optimized table with sealed sticky student column */}
                   <div className="md:hidden overflow-x-auto mobile-scroll-table rounded-b-md bg-white dark:bg-[#111111]">
                     <table className="min-w-[560px] w-full border-separate border-spacing-0 text-xs" style={{ fontFamily: "'Poppins', -apple-system, BlinkMacSystemFont, sans-serif" }}>
@@ -3483,24 +3503,24 @@ export const TutorAnalytics: React.FC = () => {
                     </table>
                   </div>
 
-                  {/* Desktop View (>= 768px): Original full table */}
-                  <div className="hidden md:block overflow-x-auto mobile-scroll-table -mx-1 sm:mx-0 px-1 sm:px-0">
-                    <table className="min-w-[900px] w-full divide-y divide-gray-100 dark:divide-[#1A1A1A] text-sm font-normal" style={{ fontFamily: "'Poppins', -apple-system, BlinkMacSystemFont, sans-serif" }}>
-                      <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] shadow-xs">
-                        <tr className="divide-x divide-gray-100 dark:divide-[#1A1A1A] bg-gray-50 dark:bg-[#111111]">
+                  {/* Desktop View (>= 768px): Compact Single-Screen Table */}
+                  <div className="hidden md:block overflow-x-auto table-scroll-container mobile-scroll-table w-full">
+                    <table className="w-full divide-y divide-gray-100 dark:divide-[#1A1A1A] text-left text-[10px] xl:text-[10.5px] leading-tight font-normal" style={{ fontFamily: "'Poppins', -apple-system, BlinkMacSystemFont, sans-serif" }}>
+                      <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] shadow-xs">
+                        <tr className="divide-x divide-gray-100 dark:divide-[#1A1A1A] bg-gray-50 dark:bg-[#151515]">
                           <SortHeader field="student" activeField={scoreSortField} ascending={scoreSortAsc} onSort={(field) => handleDetailSort(field as ScoreDetailSortField, scoreSortField, setScoreSortField, setScoreSortAsc, scoreSortAsc)}>Student</SortHeader>
                           {hasMultipleScoreAralLevels ? (
-                            <SortHeader field="aralLevel" activeField={scoreSortField} ascending={scoreSortAsc} onSort={(field) => handleDetailSort(field as ScoreDetailSortField, scoreSortField, setScoreSortField, setScoreSortAsc, scoreSortAsc)}>ARAL Level</SortHeader>
+                            <SortHeader field="aralLevel" align="center" className="px-1.5" activeField={scoreSortField} ascending={scoreSortAsc} onSort={(field) => handleDetailSort(field as ScoreDetailSortField, scoreSortField, setScoreSortField, setScoreSortAsc, scoreSortAsc)}>Level</SortHeader>
                           ) : (
-                            <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#111111] border-b border-gray-200 dark:border-[#222222] px-4 py-3 text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 select-none text-left">ARAL Level</th>
+                            <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-1.5 py-1.5 text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 select-none text-center whitespace-nowrap">Level</th>
                           )}
-                          <SortHeader field="description" activeField={scoreSortField} ascending={scoreSortAsc} onSort={(field) => handleDetailSort(field as ScoreDetailSortField, scoreSortField, setScoreSortField, setScoreSortAsc, scoreSortAsc)}>DESCRIPTION</SortHeader>
+                          <SortHeader field="description" activeField={scoreSortField} ascending={scoreSortAsc} onSort={(field) => handleDetailSort(field as ScoreDetailSortField, scoreSortField, setScoreSortField, setScoreSortAsc, scoreSortAsc)}>Description</SortHeader>
                           <SortHeader field="passed" align="right" activeField={scoreSortField} ascending={scoreSortAsc} onSort={(field) => handleDetailSort(field as ScoreDetailSortField, scoreSortField, setScoreSortField, setScoreSortAsc, scoreSortAsc)}>Total Passed</SortHeader>
                           <SortHeader field="failed" align="right" activeField={scoreSortField} ascending={scoreSortAsc} onSort={(field) => handleDetailSort(field as ScoreDetailSortField, scoreSortField, setScoreSortField, setScoreSortAsc, scoreSortAsc)}>Total Failed</SortHeader>
-                          <SortHeader field="scoreAverage" align="right" activeField={scoreSortField} ascending={scoreSortAsc} onSort={(field) => handleDetailSort(field as ScoreDetailSortField, scoreSortField, setScoreSortField, setScoreSortAsc, scoreSortAsc)}>Average Score Rate</SortHeader>
+                          <SortHeader field="scoreAverage" align="right" activeField={scoreSortField} ascending={scoreSortAsc} onSort={(field) => handleDetailSort(field as ScoreDetailSortField, scoreSortField, setScoreSortField, setScoreSortAsc, scoreSortAsc)}>Avg. Score Rate</SortHeader>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A] bg-white dark:bg-[#0A0A0A]">{scoreDetails.length === 0 ? <tr><td colSpan={6} className="px-4 py-10 text-center text-xs text-gray-400">No students found</td></tr> : scoreDetails.map((row, idx) => <tr key={`${row.student.id}-${row.description}-${idx}`} className="divide-x divide-gray-100 dark:divide-[#1A1A1A] transition-colors hover:bg-gray-50/80 dark:hover:bg-white/5"><td className="px-4 py-3 font-bold text-gray-900 dark:text-slate-100 text-xs sm:text-[13px] tracking-tight">{row.student.full_name}</td><td className="px-4 py-3">{getAralBadge(row.student.aral_level)}</td><td className="px-4 py-3 text-left"><span className="text-xs font-semibold text-gray-700 dark:text-slate-300">{row.description}</span></td><td className="px-4 py-3 text-right tabular-nums font-mono font-bold text-emerald-600 dark:text-emerald-400 text-xs">{row.passed}</td><td className="px-4 py-3 text-right tabular-nums font-mono font-bold text-rose-600 dark:text-rose-400 text-xs">{row.failed}</td><td className="px-4 py-3 text-right tabular-nums font-normal"><span className={`text-xs tabular-nums ${getScoreAvgCls(row.scoreAverage)}`}>{smartPct(row.scoreAverage)}%</span></td></tr>)}</tbody>
+                      <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A]">{scoreDetails.length === 0 ? <tr><td colSpan={6} className="px-4 py-10 text-center text-xs text-gray-400">No students found</td></tr> : scoreDetails.map((row, idx) => <tr key={`${row.student.id}-${row.description}-${idx}`} className="divide-x divide-gray-100 dark:divide-[#1A1A1A] odd:bg-white even:bg-slate-50/75 dark:odd:bg-[#0A0A0A] dark:even:bg-[#141414] transition-colors hover:bg-blue-50/40 dark:hover:bg-white/[0.04]"><td className="px-2 py-1.5 font-semibold text-gray-900 dark:text-slate-100 whitespace-nowrap">{row.student.full_name}</td><td className="px-1.5 py-1.5 text-center whitespace-nowrap">{getAralBadge(row.student.aral_level)}</td><td className="px-2 py-1.5 text-left"><span className="font-semibold text-gray-700 dark:text-slate-300">{row.description}</span></td><td className="px-2 py-1.5 text-right tabular-nums font-mono font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">{row.passed}</td><td className="px-2 py-1.5 text-right tabular-nums font-mono font-bold text-rose-600 dark:text-rose-400 whitespace-nowrap">{row.failed}</td><td className="px-2 py-1.5 text-right tabular-nums font-normal whitespace-nowrap"><span className={`tabular-nums ${getScoreAvgCls(row.scoreAverage)}`}>{smartPct(row.scoreAverage)}%</span></td></tr>)}</tbody>
                     </table>
                   </div>
                 </div>

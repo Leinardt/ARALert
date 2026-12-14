@@ -35,7 +35,7 @@ import {
 } from '../../utils/sessionDescriptionHelpers';
 import { EntrySessionSeparator } from '../../components/EntrySessionSeparator';
 import { AnimatedCounter } from '../../components/AnimatedCounter';
-import { SlidingTabBar, SlidingPeriodToggle } from '../../components/SlidingTabs';
+import { SlidingPeriodToggle } from '../../components/SlidingTabs';
 import { matchesSearch } from '../../utils/searchHelpers';
 import { compareNamesByLastName } from '../../utils/studentFormatters';
 import {
@@ -57,6 +57,7 @@ import {
   ArrowUpDown,
   Search,
   Edit3,
+  MoreHorizontal,
   Check,
   Layers,
   User as UserIcon,
@@ -414,7 +415,7 @@ const ScoreCalendarDropdown: React.FC<{
   );
 };
 
-type ScoreSortKey = 'student' | 'description' | 'score' | 'remark' | 'status' | 'date' | 'time';
+type ScoreSortKey = 'student' | 'score' | 'remark' | 'status' | 'date' | 'time';
 
 interface ScoreEntryTableProps {
   rows: Grade[];
@@ -459,6 +460,67 @@ const ScoreEntryTable: React.FC<ScoreEntryTableProps> = ({
     key: null,
     direction: 'asc',
   });
+  const [actionMenu, setActionMenu] = useState<{
+    grade: Grade;
+    top: number;
+    right: number;
+    openUpward: boolean;
+  } | null>(null);
+  const actionMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!actionMenu) return;
+    const handleOutside = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (actionMenuRef.current?.contains(target)) return;
+      if (target?.closest('[data-score-history-action-trigger="true"]')) return;
+      setActionMenu(null);
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setActionMenu(null);
+    };
+    const handleClose = () => setActionMenu(null);
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    window.addEventListener('resize', handleClose);
+    window.addEventListener('scroll', handleClose, true);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+      window.removeEventListener('resize', handleClose);
+      window.removeEventListener('scroll', handleClose, true);
+    };
+  }, [actionMenu]);
+
+  const toggleActionMenu = (grade: Grade, e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    if (actionMenu?.grade.id === grade.id) {
+      setActionMenu(null);
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const openUpward = window.innerHeight - rect.bottom < 90;
+    setActionMenu({
+      grade,
+      top: openUpward ? rect.top - 4 : rect.bottom + 4,
+      right: Math.max(8, window.innerWidth - rect.right),
+      openUpward,
+    });
+  };
+
+  const formatNumericDate = (value?: string | null) => {
+    if (!value) return '—';
+    const match = String(value).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (match) return `${match[2]}/${match[3]}/${match[1]}`;
+    const parsed = new Date(value);
+    if (!Number.isNaN(parsed.getTime())) {
+      const mm = String(parsed.getMonth() + 1).padStart(2, '0');
+      const dd = String(parsed.getDate()).padStart(2, '0');
+      const yyyy = parsed.getFullYear();
+      return `${mm}/${dd}/${yyyy}`;
+    }
+    return String(value);
+  };
 
   const toggleSort = (key: ScoreSortKey) => {
     setSortConfig((current) => ({
@@ -479,9 +541,8 @@ const ScoreEntryTable: React.FC<ScoreEntryTableProps> = ({
       const scorePercentage = (validScore / validTotal) * 100;
       switch (sortConfig.key) {
         case 'student': return grade.student_name || '';
-        case 'description': return getScoreDescription(grade);
         case 'score': return validScore;
-        case 'remark': return isNotTaken ? 'Not Taken' : scorePercentage >= 70 ? 'Passed' : 'Failed';
+        case 'remark': return isNotTaken ? 'Failed' : scorePercentage >= 70 ? 'Passed' : 'Failed';
         case 'status': return isNotTaken ? 'Not Taken' : 'Taken';
         case 'date': return grade.date_logged || '';
         case 'time': return grade.created_at || '';
@@ -522,22 +583,21 @@ const ScoreEntryTable: React.FC<ScoreEntryTableProps> = ({
 
   return (
     <>
-      {/* Desktop Table View (>= 768px) */}
-      <div className="hidden md:block overflow-x-auto mobile-scroll-table">
-        <table className="min-w-[900px] w-full divide-y divide-gray-100 dark:divide-[#1A1A1A] text-sm">
-          <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] shadow-xs">
+      {/* Desktop Table View (>= 768px): Compact Single-Screen Table */}
+      <div className="hidden md:block overflow-x-auto table-scroll-container mobile-scroll-table w-full">
+        <table className="w-full divide-y divide-gray-100 dark:divide-[#1A1A1A] text-left text-[10px] xl:text-[10.5px] leading-tight font-normal">
+          <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] shadow-xs">
             <tr className="divide-x divide-gray-100 dark:divide-[#1A1A1A] bg-gray-50 dark:bg-[#151515]">
-              <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] w-[22%] px-4 py-3 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 whitespace-nowrap border-b border-gray-200 dark:border-[#222222]"><SortableScoreHeader label="STUDENT" sortKey="student" /></th>
-              <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] w-[18%] px-4 py-3 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 whitespace-nowrap border-b border-gray-200 dark:border-[#222222]"><SortableScoreHeader label="DESCRIPTION" sortKey="description" /></th>
-              <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] w-[10%] px-4 py-3 text-right text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 whitespace-nowrap border-b border-gray-200 dark:border-[#222222]"><SortableScoreHeader label="SCORE" sortKey="score" align="right" /></th>
-              <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] w-[12%] px-4 py-3 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 whitespace-nowrap border-b border-gray-200 dark:border-[#222222]"><SortableScoreHeader label="REMARK" sortKey="remark" /></th>
-              <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] w-[10%] px-4 py-3 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 whitespace-nowrap border-b border-gray-200 dark:border-[#222222]"><SortableScoreHeader label="STATUS" sortKey="status" /></th>
-              <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] w-[14%] px-4 py-3 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 whitespace-nowrap border-b border-gray-200 dark:border-[#222222]"><SortableScoreHeader label="DATE" sortKey="date" /></th>
-              <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] w-[8%] px-4 py-3 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 whitespace-nowrap border-b border-gray-200 dark:border-[#222222]"><SortableScoreHeader label="TIME" sortKey="time" /></th>
-              <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] w-[6%] px-4 py-3 text-center text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 whitespace-nowrap border-b border-gray-200 dark:border-[#222222]">ACTIONS</th>
+              <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] px-2 py-1.5 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap border-b border-gray-200 dark:border-[#222222]"><SortableScoreHeader label="STUDENT" sortKey="student" /></th>
+              <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] px-2 py-1.5 text-right text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap border-b border-gray-200 dark:border-[#222222]"><SortableScoreHeader label="SCORE" sortKey="score" align="right" /></th>
+              <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] px-2 py-1.5 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap border-b border-gray-200 dark:border-[#222222]"><SortableScoreHeader label="REMARK" sortKey="remark" /></th>
+              <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] px-2 py-1.5 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap border-b border-gray-200 dark:border-[#222222]"><SortableScoreHeader label="STATUS" sortKey="status" /></th>
+              <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] px-2 py-1.5 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap border-b border-gray-200 dark:border-[#222222]"><SortableScoreHeader label="DATE" sortKey="date" /></th>
+              <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] px-2 py-1.5 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap border-b border-gray-200 dark:border-[#222222]"><SortableScoreHeader label="TIME" sortKey="time" /></th>
+              <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] w-14 px-1.5 py-1.5 text-center text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap border-b border-gray-200 dark:border-[#222222]">ACTIONS</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-100 bg-white dark:divide-[#1A1A1A] dark:bg-[#111111]">
+          <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A]">
             {sortedRows.map((grade) => {
               const isEditing = editingGradeId === grade.id;
               const isLastSaved = grade.batch_id === lastSavedBatchId;
@@ -547,22 +607,16 @@ const ScoreEntryTable: React.FC<ScoreEntryTableProps> = ({
               const validTotal = !isNaN(totalNum) && totalNum > 0 ? totalNum : 100;
               const validScore = !isNaN(scoreNum) ? scoreNum : 0;
               const scorePercentage = (validScore / validTotal) * 100;
-              const descriptionVal = getScoreDescription(grade);
               return (
                 <tr
                   key={grade.id}
                   ref={isLastSaved ? lastRowRef : undefined}
-                  className={`group divide-x divide-gray-100 dark:divide-[#1A1A1A] border-t border-gray-100 dark:border-[#1A1A1A] text-left transition-colors ${isLastSaved ? 'bg-[var(--brand-light)] hover:bg-[var(--brand-light)]' : 'hover:bg-gray-50/80 dark:hover:bg-[#151515]'}`}
+                  className={`group divide-x divide-gray-100 dark:divide-[#1A1A1A] text-left transition-colors ${isLastSaved ? 'bg-[var(--brand-light)] hover:bg-[var(--brand-light)]' : 'odd:bg-white even:bg-slate-50/75 dark:odd:bg-[#0A0A0A] dark:even:bg-[#141414] hover:bg-blue-50/40 dark:hover:bg-white/[0.04]'}`}
                 >
-                  <td className="px-4 py-3 font-bold text-gray-900 dark:text-slate-100 whitespace-nowrap text-xs sm:text-[13px] tracking-tight">
+                  <td className="px-2 py-1 font-semibold text-gray-900 dark:text-slate-100 whitespace-nowrap">
                     {grade.student_name || 'Unknown student'}
                   </td>
-                  <td className="px-4 py-3 text-left whitespace-nowrap">
-                    <span className="text-xs font-semibold text-gray-700 dark:text-slate-300">
-                      {descriptionVal}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-xs text-right tabular-nums whitespace-nowrap">
+                  <td className="px-2 py-1 text-right tabular-nums whitespace-nowrap">
                     {isEditing ? (
                       <input
                         type="text"
@@ -571,30 +625,28 @@ const ScoreEntryTable: React.FC<ScoreEntryTableProps> = ({
                         disabled={editStatus === 'Not'}
                         onKeyDown={blockSymbolKeys}
                         onChange={(event) => setEditScore(sanitizeScoreInput(event.target.value, Number(grade.total_score)))}
-                        className={`w-20 rounded-lg border border-gray-200 dark:border-[#222222] bg-white dark:bg-[#161616] px-2 py-1 text-xs font-bold text-right tabular-nums outline-none focus:border-[var(--brand)] ${editStatus === 'Not' ? 'bg-gray-100 dark:bg-[#1A1A1A] text-gray-400 dark:text-slate-500 cursor-not-allowed opacity-75 text-center' : ''}`}
+                        className={`w-16 rounded-md border border-gray-200 dark:border-[#222222] bg-white dark:bg-[#161616] px-1.5 py-0.5 text-[10.5px] font-bold text-right tabular-nums outline-none focus:border-[var(--brand)] ${editStatus === 'Not' ? 'bg-gray-100 dark:bg-[#1A1A1A] text-gray-400 dark:text-slate-500 cursor-not-allowed opacity-75 text-center' : ''}`}
                       />
                     ) : isNotTaken ? (
                       <span className="font-mono font-bold text-gray-400 dark:text-slate-500">-</span>
                     ) : (
-                      <span className="inline-flex items-center justify-end gap-1 font-mono tabular-nums">
+                      <span className="inline-flex items-center justify-end gap-0.5 font-mono tabular-nums">
                         <span className="font-bold text-gray-900 dark:text-slate-100">{Number(grade.score).toFixed(2)}</span>
                         <span className="text-gray-400 dark:text-slate-500">/</span>
                         <span className="font-medium text-gray-500 dark:text-slate-400">{Number(grade.total_score).toFixed(2)}</span>
                       </span>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-left whitespace-nowrap">
-                    <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wider whitespace-nowrap ${
-                      isNotTaken
-                        ? 'border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
-                        : scorePercentage >= 70
-                          ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300'
-                          : 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300'
+                  <td className="px-2 py-1 text-left whitespace-nowrap">
+                    <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide whitespace-nowrap ${
+                      !isNotTaken && scorePercentage >= 70
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300'
+                        : 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300'
                     }`}>
-                      {isNotTaken ? 'Not Taken' : scorePercentage >= 70 ? 'Passed' : 'Failed'}
+                      {!isNotTaken && scorePercentage >= 70 ? 'Passed' : 'Failed'}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-left whitespace-nowrap">
+                  <td className="px-2 py-1 text-left whitespace-nowrap">
                     {isEditing ? (
                       <select
                         value={editStatus}
@@ -605,59 +657,60 @@ const ScoreEntryTable: React.FC<ScoreEntryTableProps> = ({
                             setEditScore(0);
                           }
                         }}
-                        className="rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 text-xs font-semibold text-gray-700 dark:text-slate-200 outline-none focus:border-[var(--brand)] cursor-pointer"
+                        className="rounded-md border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-1.5 py-0.5 text-[10.5px] font-semibold text-gray-700 dark:text-slate-200 outline-none focus:border-[var(--brand)] cursor-pointer"
                       >
                         <option value="Taken">Taken</option>
                         <option value="Not">Not Taken</option>
                       </select>
                     ) : (
-                      <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wider whitespace-nowrap ${
+                      <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide whitespace-nowrap ${
                         isNotTaken
-                          ? 'bg-amber-50 text-amber-700 border-amber-200 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300'
+                          ? 'bg-rose-50 text-rose-700 border-rose-200 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300'
                           : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300'
                       }`}>
                         {isNotTaken ? 'Not Taken' : 'Taken'}
                       </span>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-gray-600 dark:text-slate-300 whitespace-nowrap text-xs">
-                    {(() => {
-                      const formatted = formatDateStr(grade.date_logged);
-                      if (formatted && formatted.includes(' | ')) {
-                        const [datePart, dayPart] = formatted.split(' | ');
-                        return (
-                          <span className="inline-flex items-center gap-1.5">
-                            <span className="font-semibold text-gray-800 dark:text-slate-200">{datePart}</span>
-                            <span className="text-gray-300 dark:text-zinc-600">|</span>
-                            <span className="text-[11px] font-normal text-gray-400 dark:text-slate-400">{dayPart}</span>
-                          </span>
-                        );
-                      }
-                      return <span className="font-semibold text-gray-800 dark:text-slate-200">{formatted}</span>;
-                    })()}
+                  <td className="px-2 py-1 text-gray-600 dark:text-slate-300 whitespace-nowrap">
+                    <span
+                      title={formatDateStr(grade.date_logged)}
+                      className="font-mono font-semibold text-gray-800 dark:text-slate-200 tabular-nums"
+                    >
+                      {formatNumericDate(grade.date_logged)}
+                    </span>
                   </td>
-                  <td className="px-4 py-3 whitespace-nowrap text-xs">
+                  <td className="px-2 py-1 whitespace-nowrap">
                     {(() => {
                       const formattedTime = formatTimeStr(grade.created_at);
                       if (!formattedTime || formattedTime === '—' || formattedTime === '-') {
                         return <span className="text-gray-300 dark:text-slate-600 font-medium">—</span>;
                       }
-                      return <span className="font-mono text-xs font-semibold text-gray-700 dark:text-slate-200">{formattedTime}</span>;
+                      return <span className="font-mono font-semibold text-gray-700 dark:text-slate-200">{formattedTime}</span>;
                     })()}
                   </td>
-                  <td className="px-4 py-3 text-center whitespace-nowrap">
+                  <td className="px-1.5 py-1 text-center whitespace-nowrap">
                     {isEditing ? (
-                      <div className="inline-flex items-center gap-1.5">
-                        <button type="button" onClick={saveEditingGrade} disabled={isEditingGrade} className="rounded-lg p-1 text-emerald-600 hover:bg-emerald-50 disabled:opacity-50" aria-label="Save score changes" title="Save score changes">
+                      <div className="inline-flex items-center gap-1">
+                        <button type="button" onClick={saveEditingGrade} disabled={isEditingGrade} className="rounded-md p-1 text-emerald-600 hover:bg-emerald-50 disabled:opacity-50" aria-label="Save score changes" title="Save score changes">
                           <Check className="h-3.5 w-3.5" />
                         </button>
-                        <button type="button" onClick={cancelEditingGrade} disabled={isEditingGrade} className="rounded-lg p-1 text-gray-400 hover:bg-gray-100 disabled:opacity-50" aria-label="Cancel score changes" title="Cancel score changes">
+                        <button type="button" onClick={cancelEditingGrade} disabled={isEditingGrade} className="rounded-md p-1 text-gray-400 hover:bg-gray-100 disabled:opacity-50" aria-label="Cancel score changes" title="Cancel score changes">
                           <X className="h-3.5 w-3.5" />
                         </button>
                       </div>
                     ) : (
-                      <button type="button" onClick={() => startEditingGrade(grade)} className="rounded-lg p-1 text-gray-400 transition-colors hover:bg-gray-100 dark:hover:bg-slate-800 hover:text-gray-700 dark:hover:text-slate-200 cursor-pointer" aria-label={`Edit score for ${grade.student_name}`} title="Edit score">
-                        <Edit3 className="h-3.5 w-3.5" />
+                      <button
+                        type="button"
+                        data-score-history-action-trigger="true"
+                        onClick={(event) => toggleActionMenu(grade, event)}
+                        className="inline-flex items-center justify-center rounded-md p-1 text-gray-500 transition-colors hover:bg-gray-100 dark:text-slate-400 dark:hover:bg-slate-800 hover:text-gray-900 dark:hover:text-slate-100 cursor-pointer"
+                        aria-label={`Actions for ${grade.student_name}`}
+                        aria-haspopup="menu"
+                        aria-expanded={actionMenu?.grade.id === grade.id}
+                        title="Actions"
+                      >
+                        <MoreHorizontal className="h-3.5 w-3.5" />
                       </button>
                     )}
                   </td>
@@ -670,16 +723,13 @@ const ScoreEntryTable: React.FC<ScoreEntryTableProps> = ({
 
       {/* ── Mobile View (< 768px): Mobile-optimized table with sealed sticky student column ── */}
       <div className="md:hidden overflow-x-auto mobile-scroll-table rounded-lg border border-gray-200 dark:border-[#1A1A1A] bg-white dark:bg-[#111111]">
-        <table className="min-w-[700px] w-full border-separate border-spacing-0 text-xs">
+        <table className="min-w-[590px] w-full border-separate border-spacing-0 text-xs">
           <thead className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515]">
             <tr className="bg-gray-50 dark:bg-[#151515]">
-              <th className="sticky left-0 top-0 z-30 bg-gray-50 dark:bg-[#151515] w-[26%] min-w-[130px] px-2.5 py-2 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-r border-gray-200 dark:border-[#222222] shadow-[3px_0_5px_-1px_rgba(0,0,0,0.06)] dark:shadow-[3px_0_5px_-1px_rgba(0,0,0,0.5)]">
+              <th className="sticky left-0 top-0 z-30 bg-gray-50 dark:bg-[#151515] w-[28%] min-w-[130px] px-2.5 py-2 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-r border-gray-200 dark:border-[#222222] shadow-[3px_0_5px_-1px_rgba(0,0,0,0.06)] dark:shadow-[3px_0_5px_-1px_rgba(0,0,0,0.5)]">
                 <SortableScoreHeader label="STUDENT" sortKey="student" />
               </th>
-              <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] w-[18%] min-w-[110px] px-2 py-2 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-r border-gray-100 dark:border-[#1A1A1A]">
-                <SortableScoreHeader label="DESCRIPTION" sortKey="description" />
-              </th>
-              <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] w-[12%] min-w-[75px] px-2 py-2 text-right text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-r border-gray-100 dark:border-[#1A1A1A]">
+              <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] w-[14%] min-w-[75px] px-2 py-2 text-right text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-r border-gray-100 dark:border-[#1A1A1A]">
                 <SortableScoreHeader label="SCORE" sortKey="score" align="right" />
               </th>
               <th className="sticky top-0 z-20 bg-gray-50 dark:bg-[#151515] w-[12%] min-w-[75px] px-2 py-2 text-center text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-r border-gray-100 dark:border-[#1A1A1A]">
@@ -709,7 +759,6 @@ const ScoreEntryTable: React.FC<ScoreEntryTableProps> = ({
               const validTotal = !isNaN(totalNum) && totalNum > 0 ? totalNum : 100;
               const validScore = !isNaN(scoreNum) ? scoreNum : 0;
               const scorePercentage = (validScore / validTotal) * 100;
-              const descriptionVal = getScoreDescription(grade);
 
               return (
                 <tr
@@ -722,11 +771,6 @@ const ScoreEntryTable: React.FC<ScoreEntryTableProps> = ({
                   <td className="sticky left-0 z-10 bg-white group-hover:bg-gray-50 dark:bg-[#111111] dark:group-hover:bg-[#151515] px-2.5 py-2 font-bold text-gray-900 dark:text-slate-100 whitespace-nowrap border-b border-r border-gray-200 dark:border-[#222222] shadow-[3px_0_5px_-1px_rgba(0,0,0,0.06)] dark:shadow-[3px_0_5px_-1px_rgba(0,0,0,0.5)]">
                     <span className="block truncate max-w-[120px] text-xs font-bold text-gray-900 dark:text-slate-100 tracking-tight" title={grade.student_name || 'Unknown student'}>
                       {grade.student_name || 'Unknown student'}
-                    </span>
-                  </td>
-                  <td className="px-2 py-2 text-gray-600 dark:text-slate-300 whitespace-nowrap text-xs border-b border-r border-gray-100 dark:border-[#1A1A1A]">
-                    <span className="block truncate max-w-[110px] text-xs font-semibold text-gray-700 dark:text-slate-300" title={descriptionVal}>
-                      {descriptionVal}
                     </span>
                   </td>
                   <td className="px-2 py-2 text-right tabular-nums text-xs border-b border-r border-gray-100 dark:border-[#1A1A1A]">
@@ -759,14 +803,12 @@ const ScoreEntryTable: React.FC<ScoreEntryTableProps> = ({
                   <td className="px-2 py-2 text-center border-b border-r border-gray-100 dark:border-[#1A1A1A]">
                     <span
                       className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider whitespace-nowrap ${
-                        isNotTaken
-                          ? 'border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
-                          : scorePercentage >= 70
-                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300'
-                            : 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300'
+                        !isNotTaken && scorePercentage >= 70
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300'
+                          : 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300'
                       }`}
                     >
-                      {isNotTaken ? 'Not Taken' : scorePercentage >= 70 ? 'Passed' : 'Failed'}
+                      {!isNotTaken && scorePercentage >= 70 ? 'Passed' : 'Failed'}
                     </span>
                   </td>
                   <td className="px-2 py-2 text-center border-b border-r border-gray-100 dark:border-[#1A1A1A]">
@@ -787,7 +829,7 @@ const ScoreEntryTable: React.FC<ScoreEntryTableProps> = ({
                       <span
                         className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider whitespace-nowrap ${
                           isNotTaken
-                            ? 'bg-amber-50 text-amber-700 border-amber-200 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300'
+                            ? 'bg-rose-50 text-rose-700 border-rose-200 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300'
                             : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300'
                         }`}
                       >
@@ -796,8 +838,11 @@ const ScoreEntryTable: React.FC<ScoreEntryTableProps> = ({
                     )}
                   </td>
                   <td className="px-2 py-2 text-gray-600 dark:text-slate-300 whitespace-nowrap text-xs border-b border-r border-gray-100 dark:border-[#1A1A1A]">
-                    <span className="font-semibold text-gray-800 dark:text-slate-200">
-                      {formatShortDateStr(grade.date_logged)}
+                    <span
+                      title={formatDateStr(grade.date_logged)}
+                      className="font-mono font-semibold text-gray-800 dark:text-slate-200 tabular-nums"
+                    >
+                      {formatNumericDate(grade.date_logged)}
                     </span>
                   </td>
                   <td className="px-2 py-2 whitespace-nowrap text-xs border-b border-r border-gray-100 dark:border-[#1A1A1A]">
@@ -836,12 +881,15 @@ const ScoreEntryTable: React.FC<ScoreEntryTableProps> = ({
                     ) : (
                       <button
                         type="button"
-                        onClick={() => startEditingGrade(grade)}
-                        className="rounded-md p-1 text-gray-400 transition-colors hover:bg-gray-100 dark:hover:bg-slate-800 hover:text-gray-700 dark:hover:text-slate-200 cursor-pointer"
-                        aria-label={`Edit score for ${grade.student_name}`}
-                        title="Edit score"
+                        data-score-history-action-trigger="true"
+                        onClick={(event) => toggleActionMenu(grade, event)}
+                        className="inline-flex items-center justify-center rounded-md p-1 text-gray-500 transition-colors hover:bg-gray-100 dark:text-slate-400 dark:hover:bg-slate-800 hover:text-gray-900 dark:hover:text-slate-100 cursor-pointer"
+                        aria-label={`Actions for ${grade.student_name}`}
+                        aria-haspopup="menu"
+                        aria-expanded={actionMenu?.grade.id === grade.id}
+                        title="Actions"
                       >
-                        <Edit3 className="w-3.5 h-3.5" />
+                        <MoreHorizontal className="w-3.5 h-3.5" />
                       </button>
                     )}
                   </td>
@@ -851,6 +899,37 @@ const ScoreEntryTable: React.FC<ScoreEntryTableProps> = ({
           </tbody>
         </table>
       </div>
+
+      {actionMenu &&
+        createPortal(
+          <div
+            ref={actionMenuRef}
+            role="menu"
+            style={{
+              position: 'fixed',
+              top: `${actionMenu.top}px`,
+              right: `${actionMenu.right}px`,
+              transform: actionMenu.openUpward ? 'translateY(-100%)' : undefined,
+              zIndex: 99999,
+            }}
+            className="w-36 rounded-lg border border-gray-200 dark:border-[#262626] bg-white dark:bg-[#111111] shadow-xl py-1 animate-in fade-in zoom-in-95 duration-100"
+          >
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                const targetGrade = actionMenu.grade;
+                setActionMenu(null);
+                startEditingGrade(targetGrade);
+              }}
+              className="flex items-center gap-2 w-full px-3 py-1.5 text-left text-xs font-semibold text-gray-700 dark:text-slate-200 hover:bg-gray-100 dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
+            >
+              <Edit3 className="w-3.5 h-3.5 text-gray-500 dark:text-slate-400" />
+              <span>Edit</span>
+            </button>
+          </div>,
+          document.body
+        )}
     </>
   );
 };
@@ -2239,16 +2318,6 @@ export const TutorScores: React.FC<TutorScoresProps> = ({ pageMode }) => {
         title={activePageMode === 'entry' ? 'CURRENT CLASS FOR SCORE ENTRY' : 'CURRENT CLASS FOR SCORE HISTORY'}
       />
 
-      {/* ── Submodule Navigation Switcher (Score Entry / View Student Score History) ── */}
-      <SlidingTabBar
-        tabs={[
-          { id: 'entry', label: 'Score Entry', to: '/tutor/scores/entry' },
-          { id: 'history', label: 'View Student Score History', shortLabel: 'Score History', to: '/tutor/scores/history' },
-        ] as const}
-        activeTab={activePageMode}
-        ariaLabel="Score module view"
-      />
-
       <div key={activePageMode} className="tab-panel-enter">
       {/* ── Score Entry Form ───────────────────────────────────────── */}
       {activePageMode === 'entry' && (
@@ -2428,34 +2497,34 @@ export const TutorScores: React.FC<TutorScoresProps> = ({ pageMode }) => {
                   </label>
                 </div>
                 <div className="mobile-scroll-table sm:min-h-0 sm:flex-1 sm:overflow-auto">
-                  {/* Desktop Table View (>= 640px) */}
-                  <table className="hidden sm:table min-w-[680px] w-full divide-y divide-gray-100 dark:divide-[#1A1A1A] text-sm">
-                    <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] shadow-xs">
-                      <tr className="divide-x divide-gray-100 dark:divide-[#1A1A1A]">
-                        <th aria-sort={studentSortActive ? (studentSortDirection === 'asc' ? 'ascending' : 'descending') : undefined} className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] w-[38%] px-4 py-2.5 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-gray-200 dark:border-[#222222]">
+                  {/* Desktop Table View (>= 640px): Compact Single-Screen Table */}
+                  <table className="hidden sm:table w-full divide-y divide-gray-100 dark:divide-[#1A1A1A] text-left text-[10px] xl:text-[10.5px] leading-tight font-normal">
+                    <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] shadow-xs">
+                      <tr className="divide-x divide-gray-100 dark:divide-[#1A1A1A] bg-gray-50 dark:bg-[#151515]">
+                        <th aria-sort={studentSortActive ? (studentSortDirection === 'asc' ? 'ascending' : 'descending') : undefined} className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] px-2 py-1.5 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 border-b border-gray-200 dark:border-[#222222] whitespace-nowrap">
                           <button
                             type="button"
                             onClick={() => {
                               setStudentSortActive(true);
                               setStudentSortDirection((direction) => direction === 'desc' ? 'asc' : 'desc');
                             }}
-                            className="inline-flex items-center gap-1 text-left transition-colors hover:text-gray-900 dark:hover:text-white font-extrabold cursor-pointer"
+                            className="inline-flex items-center gap-0.5 text-left transition-colors hover:text-gray-900 dark:hover:text-white font-extrabold cursor-pointer"
                             aria-label={`Sort students ${studentSortDirection === 'desc' ? 'ascending' : 'descending'}`}
                           >
                             STUDENT
                             {studentSortActive
                               ? studentSortDirection === 'desc'
-                                ? <ChevronDown className="h-3.5 w-3.5 text-[var(--brand)]" />
-                                : <ChevronUp className="h-3.5 w-3.5 text-[var(--brand)]" />
-                              : <ArrowUpDown className="h-3.5 w-3.5 opacity-50" />}
+                                ? <ChevronDown className="h-3 w-3 text-[var(--brand)]" />
+                                : <ChevronUp className="h-3 w-3 text-[var(--brand)]" />
+                              : <ArrowUpDown className="h-3 w-3 opacity-50" />}
                           </button>
                         </th>
-                        <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] w-[22%] px-4 py-2.5 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-gray-200 dark:border-[#222222]">SCORE (OUT OF {totalScore || 0})</th>
-                        <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] w-[16%] px-4 py-2.5 text-center text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-gray-200 dark:border-[#222222]">PREVIEW %</th>
-                        <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] w-[24%] px-4 py-2.5 text-center text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-gray-200 dark:border-[#222222]">STATUS</th>
+                        <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] px-2 py-1.5 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 border-b border-gray-200 dark:border-[#222222] whitespace-nowrap">SCORE (OUT OF {totalScore || 0})</th>
+                        <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] px-2 py-1.5 text-center text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 border-b border-gray-200 dark:border-[#222222] whitespace-nowrap">PREVIEW %</th>
+                        <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] px-2 py-1.5 text-center text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 border-b border-gray-200 dark:border-[#222222] whitespace-nowrap">STATUS</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A] bg-white dark:bg-[#111111]">
+                    <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A]">
                       {sortedStudents.map((student) => {
                         const status = entryStatus[student.id] || 'Taken';
                         const isNotTaken = status === 'Not';
@@ -2472,13 +2541,13 @@ export const TutorScores: React.FC<TutorScoresProps> = ({ pageMode }) => {
                         const isPassingMilestone = entryKind !== 'daily' && !isNotTaken && pct !== null && !isNaN(pct) && pct >= PASSING_SCORE_PERCENTAGE;
 
                         return (
-                          <tr key={student.id} className="divide-x divide-gray-100 dark:divide-[#1A1A1A] transition-colors hover:bg-gray-50/80 dark:hover:bg-[#151515]">
-                            <td className="px-4 py-2.5">
+                          <tr key={student.id} className="divide-x divide-gray-100 dark:divide-[#1A1A1A] odd:bg-white even:bg-slate-50/75 dark:odd:bg-[#0A0A0A] dark:even:bg-[#141414] transition-colors hover:bg-blue-50/40 dark:hover:bg-white/[0.04]">
+                            <td className="px-2 py-1 whitespace-nowrap">
                               <div className="min-w-0">
-                                <p className="truncate text-xs sm:text-[13px] font-bold text-gray-900 dark:text-slate-100 tracking-tight">{student.full_name}</p>
+                                <p className="truncate font-semibold text-gray-900 dark:text-slate-100">{student.full_name}</p>
                               </div>
                             </td>
-                            <td className="px-4 py-2.5">
+                            <td className="px-2 py-1">
                               <input
                                 type="text"
                                 inputMode="numeric"
@@ -2490,45 +2559,45 @@ export const TutorScores: React.FC<TutorScoresProps> = ({ pageMode }) => {
                                 }}
                                 placeholder={`0–${activeTotal}`}
                                 disabled={isNotTaken}
-                                className={`w-full max-w-[110px] rounded-md border bg-white dark:bg-[#161616] px-2.5 py-1.5 text-xs font-bold text-gray-900 dark:text-slate-100 focus:outline-none focus:ring-1 disabled:bg-gray-100 dark:disabled:bg-[#1A1A1A] disabled:text-gray-400 dark:disabled:text-slate-500 disabled:opacity-75 ${hasNoScore && hasAttemptedSave
+                                className={`w-full max-w-[96px] rounded-md border bg-white dark:bg-[#161616] px-2 py-1 text-[10.5px] font-bold text-gray-900 dark:text-slate-100 focus:outline-none focus:ring-1 disabled:bg-gray-100 dark:disabled:bg-[#1A1A1A] disabled:text-gray-400 dark:disabled:text-slate-500 disabled:opacity-75 ${hasNoScore && hasAttemptedSave
                                     ? 'border-amber-400 dark:border-amber-500/80 bg-amber-50/20 dark:bg-amber-950/20 focus:border-amber-500 focus:ring-amber-500'
                                     : 'border-gray-200 dark:border-[#222222] focus:border-[var(--brand)] focus:ring-[var(--brand)]'
                                   }`}
                               />
                               {hasNoScore && hasAttemptedSave && (
-                                <p className="mt-1 text-[10px] font-semibold text-amber-500 dark:text-amber-400 flex items-center gap-1 whitespace-nowrap">
+                                <p className="mt-0.5 text-[9.5px] font-semibold text-amber-500 dark:text-amber-400 flex items-center gap-1 whitespace-nowrap">
                                   <AlertCircle className="w-3 h-3 shrink-0" />
                                   No inputted score
                                 </p>
                               )}
                             </td>
-                            <td className="px-4 py-2.5 text-center">
+                            <td className="px-2 py-1 text-center whitespace-nowrap">
                               {isNotTaken ? (
-                                <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-700 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300 whitespace-nowrap">
+                                <span className="inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[9.5px] font-bold text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300 whitespace-nowrap">
                                   Not Taken
                                 </span>
                               ) : pct !== null && !isNaN(pct) ? (
-                                <div className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
-                                  <span className={`text-xs font-extrabold ${scoreColor(pct)}`}>{pct}%</span>
+                                <div className="inline-flex items-center justify-center gap-1 whitespace-nowrap">
+                                  <span className={`font-extrabold ${scoreColor(pct)}`}>{pct}%</span>
                                   {entryKind !== 'daily' && (
-                                    <span className={`text-[10px] font-bold ${isPassingMilestone ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500 dark:text-rose-400'}`}>
+                                    <span className={`text-[9.5px] font-bold ${isPassingMilestone ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500 dark:text-rose-400'}`}>
                                       {isPassingMilestone ? '✓ Pass' : '✕ Fail'}
                                     </span>
                                   )}
                                 </div>
                               ) : (
-                                <span className="text-xs font-semibold text-gray-300 dark:text-slate-600">-</span>
+                                <span className="font-semibold text-gray-300 dark:text-slate-600">-</span>
                               )}
                             </td>
-                            <td className="px-4 py-2 text-center">
-                              <div className="inline-flex rounded-lg border border-gray-200 dark:border-neutral-800 p-0.5 bg-gray-50 dark:bg-[#161616]">
+                            <td className="px-2 py-1 text-center whitespace-nowrap">
+                              <div className="inline-flex rounded-md border border-gray-200 dark:border-neutral-800 p-0.5 bg-gray-50 dark:bg-[#161616]">
                                 <button
                                   type="button"
                                   onClick={() => {
                                     setEntryStatus((prev) => ({ ...prev, [student.id]: 'Taken' }));
                                   }}
                                   aria-pressed={status === 'Taken'}
-                                  className={`px-3 py-1 rounded-md text-xs font-bold transition-all cursor-pointer ${
+                                  className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${
                                     status === 'Taken'
                                       ? 'bg-emerald-600 text-white shadow-xs'
                                       : 'text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white'
@@ -2543,7 +2612,7 @@ export const TutorScores: React.FC<TutorScoresProps> = ({ pageMode }) => {
                                     setEntryScores((prev) => ({ ...prev, [student.id]: 0 }));
                                   }}
                                   aria-pressed={status === 'Not'}
-                                  className={`px-3 py-1 rounded-md text-xs font-bold transition-all cursor-pointer ${
+                                  className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${
                                     status === 'Not'
                                       ? 'bg-rose-600 text-white shadow-xs'
                                       : 'text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white'
@@ -2648,7 +2717,7 @@ export const TutorScores: React.FC<TutorScoresProps> = ({ pageMode }) => {
                                 </td>
                                 <td className="px-1 py-2 text-center border-b border-r border-gray-100 dark:border-[#1A1A1A]">
                                   {isNotTaken ? (
-                                    <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[9.5px] font-bold text-amber-700 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300 whitespace-nowrap">
+                                    <span className="inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[9.5px] font-bold text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300 whitespace-nowrap">
                                       Not Taken
                                     </span>
                                   ) : pct !== null && !isNaN(pct) ? (

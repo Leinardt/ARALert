@@ -1396,54 +1396,54 @@ export const TutorArchive: React.FC = () => {
                           </table>
                         </div>
 
-                        {/* Desktop View (>= 768px): Exact Mirror of Score Entry History Columns */}
-                        <div className="hidden md:block overflow-x-auto rounded-md border border-gray-200 dark:border-[#1A1A1A]">
-                          <table className="min-w-[760px] w-full divide-y divide-gray-100 dark:divide-[#1A1A1A] text-left text-xs font-normal">
+                        {/* Desktop View (>= 768px): Compact Single-Screen Table */}
+                        <div className="hidden md:block overflow-x-auto table-scroll-container mobile-scroll-table rounded-md border border-gray-200 dark:border-[#1A1A1A] w-full">
+                          <table className="w-full divide-y divide-gray-100 dark:divide-[#1A1A1A] text-left text-[10px] xl:text-[10.5px] leading-tight font-normal">
                             <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] shadow-xs">
                               <tr className="divide-x divide-gray-100 dark:divide-[#1A1A1A] bg-gray-50 dark:bg-[#151515]">
-                                <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-left whitespace-nowrap">
+                                <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-left whitespace-nowrap">
                                   <SortableHeader label="STUDENT" field="studentName" currentField={scoreSortField} direction={scoreSortDir} onSort={handleToggleScoreSort} />
                                 </th>
-                                <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-left whitespace-nowrap">
+                                <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-left whitespace-nowrap">
                                   <SortableHeader label="DESCRIPTION" field="activityTitle" currentField={scoreSortField} direction={scoreSortDir} onSort={handleToggleScoreSort} />
                                 </th>
-                                <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-3 py-2.5 text-right whitespace-nowrap">
+                                <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-right whitespace-nowrap">
                                   <SortableHeader label="SCORE" field="score" currentField={scoreSortField} direction={scoreSortDir} onSort={handleToggleScoreSort} align="right" />
                                 </th>
-                                <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-3 py-2.5 text-center whitespace-nowrap">
+                                <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-1.5 py-1.5 text-center whitespace-nowrap">
                                   <SortableHeader label="REMARK" field="remarks" currentField={scoreSortField} direction={scoreSortDir} onSort={handleToggleScoreSort} align="center" />
                                 </th>
-                                <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-3 py-2.5 text-center whitespace-nowrap">
+                                <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-1.5 py-1.5 text-center whitespace-nowrap">
                                   <SortableHeader label="STATUS" field="status" currentField={scoreSortField} direction={scoreSortDir} onSort={handleToggleScoreSort} align="center" />
                                 </th>
-                                <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-4 py-2.5 text-left whitespace-nowrap">
+                                <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-left whitespace-nowrap">
                                   <SortableHeader label="DATE" field="date" currentField={scoreSortField} direction={scoreSortDir} onSort={handleToggleScoreSort} />
                                 </th>
-                                <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-3 py-2.5 text-center whitespace-nowrap">
+                                <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-center whitespace-nowrap">
                                   <SortableHeader label="TIME" field="time" currentField={scoreSortField} direction={scoreSortDir} onSort={handleToggleScoreSort} align="center" />
                                 </th>
                               </tr>
                             </thead>
-                            <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A] bg-white dark:bg-[#111111]">
+                            <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A]">
                               {session.rows.map((row) => (
-                                <tr key={`score-${row.id}`} className="divide-x divide-gray-100 dark:divide-[#1A1A1A] hover:bg-gray-50/70 dark:hover:bg-[#151515] transition-colors">
-                                  <td className="px-4 py-2.5 font-bold text-gray-900 dark:text-slate-100 text-xs sm:text-[13px] tracking-tight whitespace-nowrap">
+                                <tr key={`score-${row.id}`} className="divide-x divide-gray-100 dark:divide-[#1A1A1A] odd:bg-white even:bg-slate-50/75 dark:odd:bg-[#0A0A0A] dark:even:bg-[#141414] hover:bg-blue-50/40 dark:hover:bg-white/[0.04] transition-colors">
+                                  <td className="px-2 py-1 font-semibold text-gray-900 dark:text-slate-100 whitespace-nowrap">
                                     {row.studentName}
                                   </td>
-                                  <td className="px-4 py-2.5 text-gray-700 dark:text-slate-300 whitespace-nowrap font-bold text-xs">
+                                  <td className="px-2 py-1 text-gray-700 dark:text-slate-300 whitespace-nowrap font-semibold">
                                     <span>{row.activityTitle}</span>
                                     {row.isAssessment && (
-                                      <span className="ml-2 inline-flex px-1.5 py-0.5 rounded text-[10px] font-extrabold uppercase tracking-wider bg-blue-50 text-[var(--brand)] border border-blue-200 dark:bg-blue-950/40 dark:border-blue-900">
+                                      <span className="ml-1.5 inline-flex px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-wide bg-blue-50 text-[var(--brand)] border border-blue-200 dark:bg-blue-950/40 dark:border-blue-900">
                                         Assessment
                                       </span>
                                     )}
                                   </td>
-                                  <td className="px-3 py-2.5 text-right tabular-nums font-mono font-bold text-gray-900 dark:text-slate-100 text-xs whitespace-nowrap">
+                                  <td className="px-2 py-1 text-right tabular-nums font-mono font-bold text-gray-900 dark:text-slate-100 whitespace-nowrap">
                                     {row.scoreDisplay}
                                   </td>
-                                  <td className="px-3 py-2.5 text-center whitespace-nowrap">
+                                  <td className="px-1.5 py-1 text-center whitespace-nowrap">
                                     <span
-                                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold border uppercase tracking-wider ${row.remarks === 'Passed'
+                                      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[9.5px] font-extrabold border uppercase tracking-wide ${row.remarks === 'Passed'
                                         ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900'
                                         : row.remarks === 'Not Taken'
                                           ? 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-zinc-800 dark:text-zinc-400'
@@ -1453,9 +1453,9 @@ export const TutorArchive: React.FC = () => {
                                       {row.remarks}
                                     </span>
                                   </td>
-                                  <td className="px-3 py-2.5 text-center whitespace-nowrap">
+                                  <td className="px-1.5 py-1 text-center whitespace-nowrap">
                                     <span
-                                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold border uppercase tracking-wider ${row.status === 'Taken'
+                                      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[9.5px] font-extrabold border uppercase tracking-wide ${row.status === 'Taken'
                                         ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300'
                                         : 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300'
                                         }`}
@@ -1463,10 +1463,10 @@ export const TutorArchive: React.FC = () => {
                                       {row.status}
                                     </span>
                                   </td>
-                                  <td className="px-4 py-2.5 text-left text-xs font-bold text-gray-800 dark:text-slate-200 whitespace-nowrap">
+                                  <td className="px-2 py-1 text-left font-semibold text-gray-800 dark:text-slate-200 whitespace-nowrap">
                                     {formatDateString(row.date)}
                                   </td>
-                                  <td className="px-3 py-2.5 text-center text-xs font-mono font-bold text-gray-600 dark:text-slate-400 whitespace-nowrap">
+                                  <td className="px-2 py-1 text-center font-mono font-semibold text-gray-600 dark:text-slate-400 whitespace-nowrap">
                                     {row.time}
                                   </td>
                                 </tr>
@@ -1666,40 +1666,40 @@ export const TutorArchive: React.FC = () => {
                           </table>
                         </div>
 
-                        {/* Desktop View (>= 768px): Exact Mirror of QR Attendance History Columns */}
-                        <div className="hidden md:block overflow-x-auto rounded-md border border-gray-200 dark:border-[#1A1A1A]">
-                          <table className="min-w-[720px] w-full divide-y divide-gray-100 dark:divide-[#1A1A1A] text-left text-xs font-normal">
+                        {/* Desktop View (>= 768px): Compact Single-Screen Table */}
+                        <div className="hidden md:block overflow-x-auto table-scroll-container mobile-scroll-table rounded-md border border-gray-200 dark:border-[#1A1A1A] w-full">
+                          <table className="w-full divide-y divide-gray-100 dark:divide-[#1A1A1A] text-left text-[10px] xl:text-[10.5px] leading-tight font-normal">
                             <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] shadow-xs">
                               <tr className="divide-x divide-gray-100 dark:divide-[#1A1A1A] bg-gray-50 dark:bg-[#151515]">
-                                <th className="sticky top-0 z-10 px-4 py-2.5 text-left whitespace-nowrap bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222]">
+                                <th className="sticky top-0 z-10 px-2 py-1.5 text-left whitespace-nowrap bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222]">
                                   <SortableHeader label="STUDENT" field="studentName" currentField={attSortField} direction={attSortDir} onSort={handleToggleAttSort} />
                                 </th>
-                                <th className="sticky top-0 z-10 px-4 py-2.5 text-left whitespace-nowrap bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222]">
+                                <th className="sticky top-0 z-10 px-2 py-1.5 text-left whitespace-nowrap bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222]">
                                   <SortableHeader label="DATE" field="date" currentField={attSortField} direction={attSortDir} onSort={handleToggleAttSort} />
                                 </th>
-                                <th className="sticky top-0 z-10 px-3 py-2.5 text-center whitespace-nowrap bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222]">
+                                <th className="sticky top-0 z-10 px-2 py-1.5 text-center whitespace-nowrap bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222]">
                                   <SortableHeader label="TIME" field="time" currentField={attSortField} direction={attSortDir} onSort={handleToggleAttSort} align="center" />
                                 </th>
-                                <th className="sticky top-0 z-10 px-3 py-2.5 text-center whitespace-nowrap bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222]">
+                                <th className="sticky top-0 z-10 px-2 py-1.5 text-center whitespace-nowrap bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222]">
                                   <SortableHeader label="STATUS" field="status" currentField={attSortField} direction={attSortDir} onSort={handleToggleAttSort} align="center" />
                                 </th>
                               </tr>
                             </thead>
-                            <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A] bg-white dark:bg-[#111111]">
+                            <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A]">
                               {session.rows.map((row) => (
-                                <tr key={`att-${row.id}`} className="divide-x divide-gray-100 dark:divide-[#1A1A1A] hover:bg-gray-50/70 dark:hover:bg-[#151515] transition-colors">
-                                  <td className="px-4 py-2.5 font-bold text-gray-900 dark:text-slate-100 text-xs sm:text-[13px] tracking-tight whitespace-nowrap">
+                                <tr key={`att-${row.id}`} className="divide-x divide-gray-100 dark:divide-[#1A1A1A] odd:bg-white even:bg-slate-50/75 dark:odd:bg-[#0A0A0A] dark:even:bg-[#141414] hover:bg-blue-50/40 dark:hover:bg-white/[0.04] transition-colors">
+                                  <td className="px-2 py-1 font-semibold text-gray-900 dark:text-slate-100 whitespace-nowrap">
                                     {row.studentName}
                                   </td>
-                                  <td className="px-4 py-2.5 text-gray-800 dark:text-slate-200 whitespace-nowrap font-bold text-xs">
+                                  <td className="px-2 py-1 text-gray-800 dark:text-slate-200 whitespace-nowrap font-semibold">
                                     {formatDateString(row.date)}
                                   </td>
-                                  <td className="px-3 py-2.5 text-center font-mono font-bold text-gray-600 dark:text-slate-400 whitespace-nowrap text-xs">
+                                  <td className="px-2 py-1 text-center font-mono font-semibold text-gray-600 dark:text-slate-400 whitespace-nowrap">
                                     {row.timeIn}
                                   </td>
-                                  <td className="px-3 py-2.5 text-center whitespace-nowrap">
+                                  <td className="px-2 py-1 text-center whitespace-nowrap">
                                     <span
-                                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold border uppercase tracking-wider ${row.status.toLowerCase() === 'present'
+                                      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[9.5px] font-extrabold border uppercase tracking-wide ${row.status.toLowerCase() === 'present'
                                         ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900'
                                         : row.status.toLowerCase() === 'late'
                                           ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900'

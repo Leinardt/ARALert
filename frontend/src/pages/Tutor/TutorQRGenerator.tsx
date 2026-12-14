@@ -20,6 +20,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Edit3,
+  MoreHorizontal,
   Check,
   ArrowUpDown,
   ChevronUp,
@@ -34,7 +35,7 @@ import {
 } from 'lucide-react';
 import { trashbinService } from '../../utils/trashbinService';
 import { Html5Qrcode } from 'html5-qrcode';
-import { SlidingTabBar, SlidingPeriodToggle } from '../../components/SlidingTabs';
+import { SlidingPeriodToggle } from '../../components/SlidingTabs';
 import type { Attendance, User, AttendanceSession, SchoolYear } from '../../types';
 import {
   generateSchoolYearWeeks,
@@ -412,6 +413,68 @@ const AttendanceTable: React.FC<{
   const pickerAnchorRef = useRef<HTMLButtonElement | null>(null);
   const timePickerRef = useRef<HTMLDivElement | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [actionMenu, setActionMenu] = useState<{
+    log: Attendance;
+    top: number;
+    right: number;
+    openUpward: boolean;
+  } | null>(null);
+  const actionMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!actionMenu) return;
+    const handleOutside = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (actionMenuRef.current?.contains(target)) return;
+      if (target?.closest('[data-att-history-action-trigger="true"]')) return;
+      setActionMenu(null);
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setActionMenu(null);
+    };
+    const handleClose = () => setActionMenu(null);
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    window.addEventListener('resize', handleClose);
+    window.addEventListener('scroll', handleClose, true);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+      window.removeEventListener('resize', handleClose);
+      window.removeEventListener('scroll', handleClose, true);
+    };
+  }, [actionMenu]);
+
+  const toggleActionMenu = (log: Attendance, e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    if (actionMenu?.log.id === log.id) {
+      setActionMenu(null);
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const openUpward = window.innerHeight - rect.bottom < 90;
+    setActionMenu({
+      log,
+      top: openUpward ? rect.top - 4 : rect.bottom + 4,
+      right: Math.max(8, window.innerWidth - rect.right),
+      openUpward,
+    });
+  };
+
+  const formatNumericDate = (value?: string | null) => {
+    if (!value) return '—';
+    const match = String(value).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (match) return `${match[2]}/${match[3]}/${match[1]}`;
+    const parsed = new Date(value);
+    if (!Number.isNaN(parsed.getTime())) {
+      const mm = String(parsed.getMonth() + 1).padStart(2, '0');
+      const dd = String(parsed.getDate()).padStart(2, '0');
+      const yyyy = parsed.getFullYear();
+      return `${mm}/${dd}/${yyyy}`;
+    }
+    return String(value);
+  };
+
   const [sortConfig, setSortConfig] = useState<{ key: SortKey | null; direction: 'asc' | 'desc' }>({
     key: null,
     direction: 'asc',
@@ -551,28 +614,28 @@ const AttendanceTable: React.FC<{
 
   return (
     <>
-      {/* ── Desktop View (>= 768px): Exact original table ── */}
-      <div className="hidden md:block overflow-x-auto mobile-scroll-table -mx-2 px-2">
-        <table className="min-w-[680px] w-full divide-y divide-gray-100 dark:divide-[#1A1A1A] text-sm">
-          <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] shadow-xs">
+      {/* ── Desktop View (>= 768px): Compact Single-Screen Table ── */}
+      <div className="hidden md:block overflow-x-auto table-scroll-container mobile-scroll-table w-full">
+        <table className="w-full divide-y divide-gray-100 dark:divide-[#1A1A1A] text-left text-[10px] xl:text-[10.5px] leading-tight font-normal">
+          <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] shadow-xs">
             <tr className="divide-x divide-gray-100 dark:divide-[#1A1A1A] bg-gray-50 dark:bg-[#151515]">
-              <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] w-[35%] px-3 py-2.5 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-gray-200 dark:border-[#222222]"><SortableHeader label="STUDENT" sortKey="student" /></th>
-              <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] w-[25%] px-3 py-2.5 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-gray-200 dark:border-[#222222]"><SortableHeader label="DATE" sortKey="date" /></th>
-              <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] w-[20%] px-3 py-2.5 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-gray-200 dark:border-[#222222]"><SortableHeader label="TIME" sortKey="time" /></th>
-              <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] w-[12%] px-3 py-2.5 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-gray-200 dark:border-[#222222]"><SortableHeader label="STATUS" sortKey="status" /></th>
-              <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] w-[8%] px-3 py-2.5 text-center text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 border-b border-gray-200 dark:border-[#222222]">ACTIONS</th>
+              <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] px-2 py-1.5 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 border-b border-gray-200 dark:border-[#222222] whitespace-nowrap"><SortableHeader label="STUDENT" sortKey="student" /></th>
+              <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] px-2 py-1.5 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 border-b border-gray-200 dark:border-[#222222] whitespace-nowrap"><SortableHeader label="DATE" sortKey="date" /></th>
+              <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] px-2 py-1.5 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 border-b border-gray-200 dark:border-[#222222] whitespace-nowrap"><SortableHeader label="TIME" sortKey="time" /></th>
+              <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] px-2 py-1.5 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 border-b border-gray-200 dark:border-[#222222] whitespace-nowrap"><SortableHeader label="STATUS" sortKey="status" /></th>
+              <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] w-16 px-1.5 py-1.5 text-center text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 border-b border-gray-200 dark:border-[#222222] whitespace-nowrap">ACTIONS</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-100 bg-white dark:divide-[#1A1A1A] dark:bg-[#111111]">
+          <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A]">
             {sortedLogs.map((log) => (
-              <tr key={log.id} className="group divide-x divide-gray-100 dark:divide-[#1A1A1A] transition-colors hover:bg-gray-50/80 dark:hover:bg-[#151515]">
-                <td className="px-4 py-2.5 font-bold text-gray-900 dark:text-slate-100 text-xs sm:text-[13px] tracking-tight whitespace-nowrap">
+              <tr key={log.id} className="group divide-x divide-gray-100 dark:divide-[#1A1A1A] odd:bg-white even:bg-slate-50/75 dark:odd:bg-[#0A0A0A] dark:even:bg-[#141414] transition-colors hover:bg-blue-50/40 dark:hover:bg-white/[0.04]">
+                <td className="px-2 py-1 font-semibold text-gray-900 dark:text-slate-100 whitespace-nowrap">
                   {log.user_name}
                 </td>
-                <td className="px-4 py-2.5 whitespace-nowrap text-xs">
+                <td className="px-2 py-1 whitespace-nowrap">
                   {editingId === log.id ? (
                     <div className="relative inline-block">
-                      <button type="button" onClick={(event) => togglePicker('date', event)} className="h-8 rounded-md border border-gray-200 dark:border-[#1A1A1A] bg-gray-50 dark:bg-[#161616] px-2.5 text-xs font-semibold outline-none transition-all cursor-pointer hover:bg-gray-100 hover:text-gray-700" style={{ color: editDate ? '#1f2937' : '#9ca3af' }}>
+                      <button type="button" onClick={(event) => togglePicker('date', event)} className="h-7 rounded-md border border-gray-200 dark:border-[#1A1A1A] bg-gray-50 dark:bg-[#161616] px-2 text-[10.5px] font-semibold outline-none transition-all cursor-pointer hover:bg-gray-100 hover:text-gray-700" style={{ color: editDate ? '#1f2937' : '#9ca3af' }}>
                         {editDate || 'Select date'}
                       </button>
                       {openPicker === 'date' && createPortal(
@@ -588,25 +651,19 @@ const AttendanceTable: React.FC<{
                         document.body
                       )}
                     </div>
-                  ) : (() => {
-                    const formatted = formatDateString(log.date);
-                    if (formatted && formatted.includes(' | ')) {
-                      const [datePart, dayPart] = formatted.split(' | ');
-                      return (
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className="font-semibold text-gray-800 dark:text-slate-200">{datePart}</span>
-                          <span className="text-gray-300 dark:text-zinc-600">|</span>
-                          <span className="text-[11px] font-normal text-gray-400 dark:text-slate-400">{dayPart}</span>
-                        </span>
-                      );
-                    }
-                    return <span className="font-semibold text-gray-800 dark:text-slate-200">{formatted}</span>;
-                  })()}
+                  ) : (
+                    <span
+                      title={formatDateString(log.date)}
+                      className="font-mono font-semibold text-gray-800 dark:text-slate-200 tabular-nums"
+                    >
+                      {formatNumericDate(log.date)}
+                    </span>
+                  )}
                 </td>
-                <td className="px-4 py-2.5 whitespace-nowrap text-xs">
+                <td className="px-2 py-1 whitespace-nowrap">
                   {editingId === log.id ? (
                     <div className="relative inline-block">
-                      <button type="button" onClick={(event) => togglePicker('time', event)} className="h-8 rounded-md border border-gray-200 dark:border-[#1A1A1A] bg-gray-50 dark:bg-[#161616] px-2.5 text-xs font-semibold outline-none transition-all cursor-pointer hover:bg-gray-100 hover:text-gray-700" style={{ color: editTimeIn ? '#1f2937' : '#9ca3af' }}>
+                      <button type="button" onClick={(event) => togglePicker('time', event)} className="h-7 rounded-md border border-gray-200 dark:border-[#1A1A1A] bg-gray-50 dark:bg-[#161616] px-2 text-[10.5px] font-semibold outline-none transition-all cursor-pointer hover:bg-gray-100 hover:text-gray-700" style={{ color: editTimeIn ? '#1f2937' : '#9ca3af' }}>
                         {formatEditTime(editTimeIn)}
                       </button>
                       {openPicker === 'time' && createPortal(
@@ -650,12 +707,12 @@ const AttendanceTable: React.FC<{
                     if (!formattedTime || formattedTime === '—' || formattedTime === '-') {
                       return <span className="text-gray-300 dark:text-slate-600 font-medium">—</span>;
                     }
-                    return <span className="font-mono text-xs font-semibold text-gray-700 dark:text-slate-200">{formattedTime}</span>;
+                    return <span className="font-mono font-semibold text-gray-700 dark:text-slate-200">{formattedTime}</span>;
                   })()}
                 </td>
-                <td className="px-4 py-2.5">
+                <td className="px-2 py-1 whitespace-nowrap">
                   {editingId === log.id ? (
-                    <select value={editStatus} onChange={(event) => setEditStatus(event.target.value as Attendance['status'])} className="rounded-md border border-gray-200 dark:border-[#1A1A1A] bg-white dark:bg-[#161616] px-2 py-1 text-xs text-gray-700 dark:text-slate-200 outline-none focus:border-[var(--brand)]">
+                    <select value={editStatus} onChange={(event) => setEditStatus(event.target.value as Attendance['status'])} className="rounded-md border border-gray-200 dark:border-[#1A1A1A] bg-white dark:bg-[#161616] px-2 py-0.5 text-[10.5px] text-gray-700 dark:text-slate-200 outline-none focus:border-[var(--brand)]">
                       <option value="present">Present</option>
                       <option value="absent">Absent</option>
                     </select>
@@ -663,9 +720,9 @@ const AttendanceTable: React.FC<{
                     statusBadge(log.status, log.status_display)
                   )}
                 </td>
-                <td className="px-4 py-2.5 text-center">
+                <td className="px-1.5 py-1 text-center whitespace-nowrap">
                   {editingId === log.id ? (
-                    <div className="inline-flex items-center gap-1.5">
+                    <div className="inline-flex items-center gap-1">
                       <button type="button" onClick={saveEditing} disabled={isSaving} className="rounded-md p-1 text-emerald-600 hover:bg-emerald-50 disabled:opacity-50" aria-label="Save attendance changes" title="Save attendance changes">
                         <Check className="w-3.5 h-3.5" />
                       </button>
@@ -674,8 +731,17 @@ const AttendanceTable: React.FC<{
                       </button>
                     </div>
                   ) : (
-                    <button type="button" onClick={() => startEditing(log)} className="rounded-md p-1 text-gray-400 transition-colors hover:bg-gray-100 dark:hover:bg-[#202020] hover:text-gray-700 dark:hover:text-slate-200 cursor-pointer" aria-label={`Edit attendance for ${log.user_name}`} title="Edit attendance">
-                      <Edit3 className="w-3.5 h-3.5" />
+                    <button
+                      type="button"
+                      data-att-history-action-trigger="true"
+                      onClick={(event) => toggleActionMenu(log, event)}
+                      className="inline-flex items-center justify-center rounded-md p-1 text-gray-500 transition-colors hover:bg-gray-100 dark:text-slate-400 dark:hover:bg-[#202020] hover:text-gray-900 dark:hover:text-slate-100 cursor-pointer"
+                      aria-label={`Actions for ${log.user_name}`}
+                      aria-haspopup="menu"
+                      aria-expanded={actionMenu?.log.id === log.id}
+                      title="Actions"
+                    >
+                      <MoreHorizontal className="w-3.5 h-3.5" />
                     </button>
                   )}
                 </td>
@@ -735,7 +801,12 @@ const AttendanceTable: React.FC<{
                       )}
                     </div>
                   ) : (
-                    <span className="font-semibold text-gray-800 dark:text-slate-200">{formatShortDateString(log.date)}</span>
+                    <span
+                      title={formatDateString(log.date)}
+                      className="font-mono font-semibold text-gray-800 dark:text-slate-200 tabular-nums"
+                    >
+                      {formatNumericDate(log.date)}
+                    </span>
                   )}
                 </td>
                 <td className="px-2 py-2 whitespace-nowrap text-xs font-mono border-b border-r border-gray-100 dark:border-[#1A1A1A]">
@@ -809,8 +880,17 @@ const AttendanceTable: React.FC<{
                       </button>
                     </div>
                   ) : (
-                    <button type="button" onClick={() => startEditing(log)} className="rounded-md p-1 text-gray-400 transition-colors hover:bg-gray-100 dark:hover:bg-[#202020] hover:text-gray-700 dark:hover:text-slate-200 cursor-pointer" aria-label={`Edit attendance for ${log.user_name}`} title="Edit attendance">
-                      <Edit3 className="w-3.5 h-3.5" />
+                    <button
+                      type="button"
+                      data-att-history-action-trigger="true"
+                      onClick={(event) => toggleActionMenu(log, event)}
+                      className="inline-flex items-center justify-center rounded-md p-1 text-gray-500 transition-colors hover:bg-gray-100 dark:text-slate-400 dark:hover:bg-[#202020] hover:text-gray-900 dark:hover:text-slate-100 cursor-pointer"
+                      aria-label={`Actions for ${log.user_name}`}
+                      aria-haspopup="menu"
+                      aria-expanded={actionMenu?.log.id === log.id}
+                      title="Actions"
+                    >
+                      <MoreHorizontal className="w-3.5 h-3.5" />
                     </button>
                   )}
                 </td>
@@ -819,6 +899,37 @@ const AttendanceTable: React.FC<{
           </tbody>
         </table>
       </div>
+
+      {actionMenu &&
+        createPortal(
+          <div
+            ref={actionMenuRef}
+            role="menu"
+            style={{
+              position: 'fixed',
+              top: `${actionMenu.top}px`,
+              right: `${actionMenu.right}px`,
+              transform: actionMenu.openUpward ? 'translateY(-100%)' : undefined,
+              zIndex: 99999,
+            }}
+            className="w-36 rounded-lg border border-gray-200 dark:border-[#262626] bg-white dark:bg-[#111111] shadow-xl py-1 animate-in fade-in zoom-in-95 duration-100"
+          >
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                const targetLog = actionMenu.log;
+                setActionMenu(null);
+                startEditing(targetLog);
+              }}
+              className="flex items-center gap-2 w-full px-3 py-1.5 text-left text-xs font-semibold text-gray-700 dark:text-slate-200 hover:bg-gray-100 dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
+            >
+              <Edit3 className="w-3.5 h-3.5 text-gray-500 dark:text-slate-400" />
+              <span>Edit</span>
+            </button>
+          </div>,
+          document.body
+        )}
     </>
   );
 };
@@ -2501,17 +2612,6 @@ export const TutorQRGenerator: React.FC<TutorQRGeneratorProps> = ({ pageMode }) 
         title={activePageMode === 'history' ? 'CURRENT CLASS FOR ATTENDANCE HISTORY' : 'CURRENT CLASS FOR ATTENDANCE'}
       />
 
-      {/* ── Attendance Module Switcher (QR Session / Manual Session / View Attendance History) ── */}
-      <SlidingTabBar
-        tabs={[
-          { id: 'qr', label: 'QR ATTENDANCE SESSION', shortLabel: 'QR SESSION', to: '/tutor/attendance/generate' },
-          { id: 'manual', label: 'MANUAL ATTENDANCE SESSION', shortLabel: 'MANUAL', to: '/tutor/attendance/manual' },
-          { id: 'history', label: 'VIEW ATTENDANCE HISTORY', shortLabel: 'HISTORY', to: '/tutor/attendance/history' },
-        ] as const}
-        activeTab={activePageMode}
-        ariaLabel="Attendance module view"
-      />
-
       <div key={activePageMode} className="tab-panel-enter">
       {activePageMode === 'qr' ? (
         /* ── Main Grid ───────────────────────────────────────────── */
@@ -3019,63 +3119,63 @@ export const TutorQRGenerator: React.FC<TutorQRGeneratorProps> = ({ pageMode }) 
 
                 {/* Scrollable list area */}
                 <div className="mobile-scroll-table sm:min-h-0 sm:flex-1 sm:overflow-auto">
-                  {/* Desktop Table View (>= 640px) */}
-                  <table className="hidden sm:table min-w-full divide-y divide-gray-100 dark:divide-slate-800 text-sm">
-                    <thead className="bg-gray-50 dark:bg-slate-900 sticky top-0 z-10 shadow-xs">
-                      <tr className="divide-x divide-gray-100 dark:divide-slate-800">
+                  {/* Desktop Table View (>= 640px): Compact Single-Screen Table */}
+                  <table className="hidden sm:table w-full divide-y divide-gray-100 dark:divide-[#1A1A1A] text-left text-[10px] xl:text-[10.5px] leading-tight font-normal">
+                    <thead className="bg-gray-50 dark:bg-[#151515] sticky top-0 z-10 border-b border-gray-200 dark:border-[#222222] shadow-xs">
+                      <tr className="divide-x divide-gray-100 dark:divide-[#1A1A1A] bg-gray-50 dark:bg-[#151515]">
                         <th
                           aria-sort={manualSortField === 'student' ? (manualSortDirection === 'asc' ? 'ascending' : 'descending') : undefined}
-                          className="sticky top-0 z-10 bg-gray-50 dark:bg-slate-900 border-b border-gray-200 dark:border-slate-800 px-4 py-2.5 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300"
+                          className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap"
                         >
                           <button
                             type="button"
                             onClick={() => handleManualSort('student')}
-                            className="inline-flex items-center gap-1 text-left transition-colors hover:text-gray-900 dark:hover:text-white font-extrabold cursor-pointer"
+                            className="inline-flex items-center gap-0.5 text-left transition-colors hover:text-gray-900 dark:hover:text-white font-extrabold cursor-pointer"
                             aria-label={`Sort students ${manualSortField === 'student' && manualSortDirection === 'desc' ? 'ascending' : 'descending'}`}
                           >
                             STUDENT
                             {manualSortField === 'student' ? (
                               manualSortDirection === 'desc' ? (
-                                <ChevronDown className="h-3.5 w-3.5 text-[var(--brand)]" />
+                                <ChevronDown className="h-3 w-3 text-[var(--brand)]" />
                               ) : (
-                                <ChevronUp className="h-3.5 w-3.5 text-[var(--brand)]" />
+                                <ChevronUp className="h-3 w-3 text-[var(--brand)]" />
                               )
                             ) : (
-                              <ArrowUpDown className="h-3.5 w-3.5 opacity-50" />
+                              <ArrowUpDown className="h-3 w-3 opacity-50" />
                             )}
                           </button>
                         </th>
                         <th
                           aria-sort={manualSortField === 'lrn' ? (manualSortDirection === 'asc' ? 'ascending' : 'descending') : undefined}
-                          className="sticky top-0 z-10 bg-gray-50 dark:bg-slate-900 border-b border-gray-200 dark:border-slate-800 px-4 py-2.5 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 w-40"
+                          className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap"
                         >
                           <button
                             type="button"
                             onClick={() => handleManualSort('lrn')}
-                            className="inline-flex items-center gap-1 text-left transition-colors hover:text-gray-900 dark:hover:text-white font-extrabold cursor-pointer"
+                            className="inline-flex items-center gap-0.5 text-left transition-colors hover:text-gray-900 dark:hover:text-white font-extrabold cursor-pointer"
                             aria-label={`Sort by LRN ${manualSortField === 'lrn' && manualSortDirection === 'desc' ? 'ascending' : 'descending'}`}
                           >
                             LRN
                             {manualSortField === 'lrn' ? (
                               manualSortDirection === 'desc' ? (
-                                <ChevronDown className="h-3.5 w-3.5 text-[var(--brand)]" />
+                                <ChevronDown className="h-3 w-3 text-[var(--brand)]" />
                               ) : (
-                                <ChevronUp className="h-3.5 w-3.5 text-[var(--brand)]" />
+                                <ChevronUp className="h-3 w-3 text-[var(--brand)]" />
                               )
                             ) : (
-                              <ArrowUpDown className="h-3.5 w-3.5 opacity-50" />
+                              <ArrowUpDown className="h-3 w-3 opacity-50" />
                             )}
                           </button>
                         </th>
-                        <th className="sticky top-0 z-10 bg-gray-50 dark:bg-slate-900 border-b border-gray-200 dark:border-slate-800 px-4 py-2.5 text-center text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 w-44">
+                        <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-center text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap">
                           TIME
                         </th>
-                        <th className="sticky top-0 z-10 bg-gray-50 dark:bg-slate-900 border-b border-gray-200 dark:border-slate-800 px-4 py-2.5 text-center text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300 w-56">
+                        <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 py-1.5 text-center text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap">
                           ATTENDANCE STATUS
                         </th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-gray-100 dark:divide-neutral-800 bg-white dark:bg-[#111111]">
+                    <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A]">
                       {sortedManualStudents.length === 0 ? (
                         <tr>
                           <td colSpan={4} className="px-4 py-8 text-center text-xs text-gray-400">
@@ -3088,23 +3188,23 @@ export const TutorQRGenerator: React.FC<TutorQRGeneratorProps> = ({ pageMode }) 
                           const studentTime = getStudentEffectiveTime(student.id);
 
                           return (
-                            <tr key={student.id} className="divide-x divide-gray-100 dark:divide-neutral-800 hover:bg-gray-50/60 dark:hover:bg-neutral-900/50 transition-colors">
-                              <td className="px-4 py-2.5">
-                                <p className="text-xs sm:text-[13px] font-bold text-gray-900 dark:text-slate-100">
+                            <tr key={student.id} className="divide-x divide-gray-100 dark:divide-[#1A1A1A] odd:bg-white even:bg-slate-50/75 dark:odd:bg-[#0A0A0A] dark:even:bg-[#141414] hover:bg-blue-50/40 dark:hover:bg-white/[0.04] transition-colors">
+                              <td className="px-2 py-1 whitespace-nowrap">
+                                <p className="font-semibold text-gray-900 dark:text-slate-100">
                                   {student.full_name}
                                 </p>
                               </td>
-                              <td className="px-4 py-2.5">
-                                <span className="text-xs font-mono font-medium text-slate-500 dark:text-slate-400">
+                              <td className="px-2 py-1 whitespace-nowrap">
+                                <span className="font-mono text-gray-600 dark:text-slate-300">
                                   {student.lrn || '—'}
                                 </span>
                               </td>
-                              <td className="px-4 py-2 text-center">
+                              <td className="px-2 py-1 text-center whitespace-nowrap">
                                 {currentStatus === 'absent' ? (
                                   <button
                                     type="button"
                                     disabled
-                                    className="h-8 rounded-md border border-gray-100 dark:border-neutral-800/60 bg-gray-50/50 dark:bg-neutral-900/40 px-3 text-xs font-semibold text-gray-400 dark:text-slate-600 opacity-40 cursor-not-allowed select-none"
+                                    className="h-6 rounded-md border border-gray-100 dark:border-neutral-800/60 bg-gray-50/50 dark:bg-neutral-900/40 px-2 text-[10px] font-semibold text-gray-400 dark:text-slate-600 opacity-40 cursor-not-allowed select-none"
                                     aria-label="Student is absent"
                                   >
                                     —
@@ -3113,19 +3213,19 @@ export const TutorQRGenerator: React.FC<TutorQRGeneratorProps> = ({ pageMode }) 
                                   <button
                                     type="button"
                                     onClick={(e) => toggleManualTimePicker(String(student.id), e)}
-                                    className="h-8 rounded-md border border-gray-200 dark:border-neutral-800 bg-white dark:bg-[#161616] px-3 text-xs font-semibold text-gray-800 dark:text-slate-200 hover:border-[var(--brand)] hover:bg-gray-50 dark:hover:bg-neutral-800/60 transition shadow-2xs cursor-pointer"
+                                    className="h-6 rounded-md border border-gray-200 dark:border-neutral-800 bg-white dark:bg-[#161616] px-2 text-[10px] font-semibold text-gray-800 dark:text-slate-200 hover:border-[var(--brand)] hover:bg-gray-50 dark:hover:bg-neutral-800/60 transition shadow-2xs cursor-pointer"
                                     aria-label={`Edit time for ${student.full_name}`}
                                   >
                                     {formatEditTime(studentTime)}
                                   </button>
                                 )}
                               </td>
-                              <td className="px-4 py-2 text-center">
-                                <div className="inline-flex rounded-lg border border-gray-200 dark:border-neutral-800 p-0.5 bg-gray-50 dark:bg-[#161616]">
+                              <td className="px-2 py-1 text-center whitespace-nowrap">
+                                <div className="inline-flex rounded-md border border-gray-200 dark:border-neutral-800 p-0.5 bg-gray-50 dark:bg-[#161616]">
                                   <button
                                     type="button"
                                     onClick={() => setManualStatus((prev) => ({ ...prev, [student.id]: 'present' }))}
-                                    className={`px-3 py-1 rounded-md text-xs font-bold transition-all cursor-pointer ${
+                                    className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${
                                       currentStatus === 'present'
                                         ? 'bg-emerald-600 text-white shadow-xs'
                                         : 'text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white'
@@ -3136,7 +3236,7 @@ export const TutorQRGenerator: React.FC<TutorQRGeneratorProps> = ({ pageMode }) 
                                   <button
                                     type="button"
                                     onClick={() => setManualStatus((prev) => ({ ...prev, [student.id]: 'absent' }))}
-                                    className={`px-3 py-1 rounded-md text-xs font-bold transition-all cursor-pointer ${
+                                    className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${
                                       currentStatus === 'absent'
                                         ? 'bg-rose-600 text-white shadow-xs'
                                         : 'text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white'

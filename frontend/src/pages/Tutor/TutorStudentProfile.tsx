@@ -8,6 +8,20 @@ import { getCompositeWeights, getRiskThresholds, generateSchoolYearWeeks } from 
 import { formatChartPeriodRange } from '../../utils/studentFormatters';
 import { formatTutorStudentNote } from '../../utils/academicRiskNotes';
 import type { StudentAcademicProfile, Grade, Attendance, StudentEditRequest, SchoolYear, User as UserType } from '../../types';
+
+const formatNumericProfileDate = (value?: string | null): string => {
+  if (!value) return '—';
+  const match = String(value).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (match) return `${match[2]}/${match[3]}/${match[1]}`;
+  const parsed = new Date(value);
+  if (!Number.isNaN(parsed.getTime())) {
+    const mm = String(parsed.getMonth() + 1).padStart(2, '0');
+    const dd = String(parsed.getDate()).padStart(2, '0');
+    const yyyy = parsed.getFullYear();
+    return `${mm}/${dd}/${yyyy}`;
+  }
+  return String(value);
+};
 import {
   ArrowLeft,
   GraduationCap,
@@ -997,28 +1011,28 @@ export const TutorStudentProfile: React.FC = () => {
 
             {/* Performance Summary Table */}
             <div className="overflow-hidden rounded-md border border-gray-200 dark:border-[#1A1A1A] bg-white dark:bg-[#111111] shadow-sm">
-              <div className="border-b border-gray-100 dark:border-[#1A1A1A] px-4 sm:px-6 py-3 sm:py-4">
+              <div className="border-b border-gray-100 dark:border-[#1A1A1A] px-3.5 py-2.5">
                 <h3 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-gray-900 dark:text-slate-100">STUDENT PERFORMANCE SUMMARY</h3>
-                <p className="mt-0.5 text-[11px] sm:text-xs font-bold text-gray-400 dark:text-slate-400 uppercase tracking-wider">Overview of the calculation</p>
+                <p className="mt-0.5 text-[10.5px] font-bold text-gray-400 dark:text-slate-400 uppercase tracking-wider">Overview of the calculation</p>
               </div>
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-gray-100 dark:divide-[#1A1A1A] text-xs sm:text-sm font-normal" style={{ fontFamily: "'Poppins', -apple-system, BlinkMacSystemFont, sans-serif" }}>
-                  <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] shadow-xs">
-                    <tr className="divide-x divide-gray-100 dark:divide-[#1A1A1A] text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300">
-                      <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 sm:px-6 py-2.5 sm:py-3 text-right leading-tight">AVERAGE ATTENDANCE RATE</th>
-                      <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 sm:px-6 py-2.5 sm:py-3 text-right leading-tight">AVERAGE SCORE RATE</th>
-                      <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2 sm:px-6 py-2.5 sm:py-3 text-right leading-tight">COMPOSITE RATING</th>
+              <div className="overflow-x-auto table-scroll-container">
+                <table className="w-full divide-y divide-gray-100 dark:divide-[#1A1A1A] text-[10px] xl:text-[10.5px] leading-tight font-normal" style={{ fontFamily: "'Poppins', -apple-system, BlinkMacSystemFont, sans-serif" }}>
+                  <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] shadow-xs">
+                    <tr className="divide-x divide-gray-100 dark:divide-[#1A1A1A] text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300">
+                      <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2.5 py-1.5 text-right whitespace-nowrap">AVERAGE ATTENDANCE RATE</th>
+                      <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2.5 py-1.5 text-right whitespace-nowrap">AVERAGE SCORE RATE</th>
+                      <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2.5 py-1.5 text-right whitespace-nowrap">COMPOSITE RATING</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A] bg-white dark:bg-[#111111]">
-                    <tr className="divide-x divide-gray-100 dark:divide-[#1A1A1A] transition-colors hover:bg-gray-50/80 dark:hover:bg-[#151515] text-right tabular-nums">
-                      <td className={`px-2 sm:px-6 py-2.5 sm:py-3.5 text-xs sm:text-sm text-right tabular-nums ${getAttendanceRateCls(attendanceRate)}`}>
+                  <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A]">
+                    <tr className="divide-x divide-gray-100 dark:divide-[#1A1A1A] bg-white dark:bg-[#0A0A0A] transition-colors hover:bg-blue-50/40 dark:hover:bg-white/[0.04] text-right tabular-nums">
+                      <td className={`px-2.5 py-2 text-xs text-right tabular-nums ${getAttendanceRateCls(attendanceRate)}`}>
                         {smartPct(attendanceRate)}%
                       </td>
-                      <td className={`px-2 sm:px-6 py-2.5 sm:py-3.5 text-xs sm:text-sm text-right tabular-nums ${getScoreAvgCls(effectiveScoreAvg)}`}>
+                      <td className={`px-2.5 py-2 text-xs text-right tabular-nums ${getScoreAvgCls(effectiveScoreAvg)}`}>
                         {smartPct(effectiveScoreAvg)}%
                       </td>
-                      <td className={`px-2 sm:px-6 py-2.5 sm:py-3.5 text-xs sm:text-sm text-right tabular-nums ${getCompositeScoreCls(effectiveRiskTier)}`}>
+                      <td className={`px-2.5 py-2 text-xs text-right tabular-nums ${getCompositeScoreCls(effectiveRiskTier)}`}>
                         {smartPct(effectiveCompositeScore)}%
                       </td>
                     </tr>
@@ -1047,7 +1061,7 @@ export const TutorStudentProfile: React.FC = () => {
               <div className="rounded-md border border-rose-500/30 dark:border-rose-500/30 bg-rose-50/40 dark:bg-rose-950/20 p-3.5 sm:p-5 flex items-center gap-2.5 sm:gap-4 col-span-1 shadow-sm">
                 <X className="w-5 h-5 sm:w-6 sm:h-6 text-rose-600 dark:text-rose-400 shrink-0" strokeWidth={3} />
                 <div className="min-w-0">
-                  <p className="text-[10.5px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400 truncate">TOTAL ABSENT</p>
+                  <p className="text-[10.5px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400 truncate">TOTAL ABSENCES</p>
                   <p className="text-2xl sm:text-3xl font-black text-rose-900 dark:text-rose-100 mt-1 tracking-tight">
                     <AnimatedCounter value={profile.attendance.absent} duration={600} />
                   </p>
@@ -2035,8 +2049,8 @@ const ScoreHistoryList: React.FC<ScoreProps> = ({ studentId, reloadTrigger, onGr
         bVal = bPct;
         return sortConfig.direction === 'asc' ? ((aVal as number) - (bVal as number)) : ((bVal as number) - (aVal as number));
       } else if (sortConfig.key === 'remarks') {
-        aVal = aNotTaken ? 'Not Taken' : aPct >= 70 ? 'Passed' : 'Failed';
-        bVal = bNotTaken ? 'Not Taken' : bPct >= 70 ? 'Passed' : 'Failed';
+        aVal = !aNotTaken && aPct >= 70 ? 'Passed' : 'Failed';
+        bVal = !bNotTaken && bPct >= 70 ? 'Passed' : 'Failed';
       } else if (sortConfig.key === 'status') {
         aVal = aNotTaken ? 'Not Taken' : 'Taken';
         bVal = bNotTaken ? 'Not Taken' : 'Taken';
@@ -2058,42 +2072,42 @@ const ScoreHistoryList: React.FC<ScoreProps> = ({ studentId, reloadTrigger, onGr
       <button
         type="button"
         onClick={() => toggleSort(sortKey)}
-        className="inline-flex items-center gap-1.5 text-left transition-colors hover:text-gray-900 dark:hover:text-slate-100 cursor-pointer select-none"
+        className="inline-flex items-center gap-0.5 text-left transition-colors hover:text-gray-900 dark:hover:text-slate-100 cursor-pointer select-none"
         aria-label={`Sort by ${label}`}
       >
         <span className={isActive ? 'text-[var(--brand)] font-extrabold' : ''}>{label}</span>
         {isActive ? (
-          sortConfig.direction === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[var(--brand)] shrink-0" /> : <ChevronDown className="w-3.5 h-3.5 text-[var(--brand)] shrink-0" />
+          sortConfig.direction === 'asc' ? <ChevronUp className="w-3 h-3 text-[var(--brand)] shrink-0" /> : <ChevronDown className="w-3 h-3 text-[var(--brand)] shrink-0" />
         ) : (
-          <ArrowUpDown className="w-3.5 h-3.5 opacity-40 hover:opacity-75 shrink-0" />
+          <ArrowUpDown className="w-3 h-3 opacity-40 hover:opacity-75 shrink-0" />
         )}
       </button>
     );
   };
 
   const renderTable = (records: Grade[]) => (
-    <div className="overflow-x-auto rounded-md border border-gray-200 dark:border-[#1A1A1A]">
-      <table className="min-w-full divide-y divide-gray-100 dark:divide-[#1A1A1A] text-xs sm:text-sm">
-        <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] shadow-xs">
+    <div className="overflow-x-auto table-scroll-container rounded-md border border-gray-200 dark:border-[#1A1A1A]">
+      <table className="w-full divide-y divide-gray-100 dark:divide-[#1A1A1A] text-left text-[10px] xl:text-[10.5px] leading-tight font-normal">
+        <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] shadow-xs">
           <tr className="divide-x divide-gray-100 dark:divide-[#1A1A1A] bg-gray-50 dark:bg-[#151515]">
-            <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2.5 sm:px-4 py-2 sm:py-2.5 text-right text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300">
+            <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2.5 py-2 text-right text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap">
               <SortableHeader label="SCORE" sortKey="score" />
             </th>
-            <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2.5 sm:px-4 py-2 sm:py-2.5 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300">
+            <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2.5 py-2 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap">
               <SortableHeader label="REMARKS" sortKey="remarks" />
             </th>
-            <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2.5 sm:px-4 py-2 sm:py-2.5 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300">
+            <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2.5 py-2 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap">
               <SortableHeader label="STATUS" sortKey="status" />
             </th>
-            <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2.5 sm:px-4 py-2 sm:py-2.5 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300">
+            <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2.5 py-2 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap">
               <SortableHeader label="DATE" sortKey="date" />
             </th>
-            <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2.5 sm:px-4 py-2 sm:py-2.5 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300">
+            <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2.5 py-2 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap">
               <SortableHeader label="TIME" sortKey="time" />
             </th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A] bg-white dark:bg-[#111111]">
+        <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A]">
           {records.map((grade) => {
             const isNotTaken = grade.remarks?.trim().toLowerCase() === 'not taken';
             const totalScore = Number(grade.total_score) || 100;
@@ -2101,43 +2115,46 @@ const ScoreHistoryList: React.FC<ScoreProps> = ({ studentId, reloadTrigger, onGr
             const isPassed = !isNotTaken && scorePct >= 70;
 
             return (
-              <tr key={grade.id} className="group divide-x divide-gray-100 dark:divide-[#1A1A1A] transition-colors hover:bg-gray-50/80 dark:hover:bg-[#151515]">
-                <td className="px-2.5 sm:px-4 py-2.5 sm:py-3 whitespace-nowrap text-xs text-right tabular-nums">
+              <tr key={grade.id} className="group divide-x divide-gray-100 dark:divide-[#1A1A1A] odd:bg-white even:bg-slate-50/75 dark:odd:bg-[#0A0A0A] dark:even:bg-[#141414] transition-colors hover:bg-blue-50/40 dark:hover:bg-white/[0.04]">
+                <td className="px-2.5 py-2 whitespace-nowrap text-right tabular-nums">
                   {isNotTaken ? (
                     <span className="font-mono font-bold text-gray-400 dark:text-slate-500">-</span>
                   ) : (
                     <>
                       <span className="font-mono font-bold text-gray-900 dark:text-slate-100">{Number(grade.score).toFixed(2)}</span>
-                      <span className="font-mono font-bold text-gray-400 dark:text-slate-500"> / {Number(grade.total_score || 100).toFixed(2)}</span>
+                      <span className="font-mono font-semibold text-gray-400 dark:text-slate-500"> / {Number(grade.total_score || 100).toFixed(2)}</span>
                     </>
                   )}
                 </td>
-                <td className="px-2.5 sm:px-4 py-2.5 sm:py-3">
+                <td className="px-2.5 py-2 whitespace-nowrap">
                   <span
-                    className={`text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full border uppercase tracking-wider ${isNotTaken
-                      ? 'bg-gray-50 text-gray-600 border-gray-200 dark:bg-gray-900 dark:text-gray-400 dark:border-gray-800'
-                      : isPassed
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-900/60'
-                        : 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-400 dark:border-rose-900/60'
+                    className={`inline-flex items-center text-[9.5px] leading-none font-extrabold px-2 py-1 rounded-full border uppercase tracking-wide ${isPassed
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-900/60'
+                      : 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-400 dark:border-rose-900/60'
                       }`}
                   >
-                    {isNotTaken ? 'Not Taken' : isPassed ? 'Passed' : 'Failed'}
+                    {isPassed ? 'Passed' : 'Failed'}
                   </span>
                 </td>
-                <td className="px-2.5 sm:px-4 py-2.5 sm:py-3">
+                <td className="px-2.5 py-2 whitespace-nowrap">
                   <span
-                    className={`text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full border uppercase tracking-wider ${isNotTaken
-                      ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-400 dark:border-amber-900/60'
+                    className={`inline-flex items-center text-[9.5px] leading-none font-extrabold px-2 py-1 rounded-full border uppercase tracking-wide ${isNotTaken
+                      ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-400 dark:border-rose-900/60'
                       : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-900/60'
                       }`}
                   >
                     {isNotTaken ? 'Not Taken' : 'Taken'}
                   </span>
                 </td>
-                <td className="px-2.5 sm:px-4 py-2.5 sm:py-3 font-bold text-gray-900 dark:text-slate-100 whitespace-nowrap text-xs">
-                  {formatDateString(grade.date_logged)}
+                <td className="px-2.5 py-2 whitespace-nowrap">
+                  <span
+                    title={formatDateString(grade.date_logged)}
+                    className="font-mono font-semibold text-gray-800 dark:text-slate-200 tabular-nums"
+                  >
+                    {formatNumericProfileDate(grade.date_logged)}
+                  </span>
                 </td>
-                <td className="px-2.5 sm:px-4 py-2.5 sm:py-3 text-gray-700 dark:text-slate-300 font-mono font-bold text-xs whitespace-nowrap">
+                <td className="px-2.5 py-2 text-gray-700 dark:text-slate-300 font-mono font-semibold whitespace-nowrap">
                   {grade.created_at ? formatTimeString(grade.created_at) : '—'}
                 </td>
               </tr>
@@ -2188,11 +2205,11 @@ const ScoreHistoryList: React.FC<ScoreProps> = ({ studentId, reloadTrigger, onGr
 
   return (
     <div
-      className="bg-white dark:bg-[#0A0A0A] rounded-md border border-gray-200 dark:border-[#1A1A1A] p-4 sm:p-6 space-y-3 sm:space-y-4 shadow-sm relative"
+      className="bg-white dark:bg-[#0A0A0A] rounded-md border border-gray-200 dark:border-[#1A1A1A] p-3 sm:p-4 space-y-3 shadow-sm relative"
       style={{ fontFamily: "'Poppins', -apple-system, BlinkMacSystemFont, sans-serif" }}
     >
       {/* ── Header ── */}
-      <div className="flex items-center justify-between gap-2 pb-2.5 sm:pb-3 border-b border-gray-100 dark:border-[#1A1A1A] min-w-0">
+      <div className="flex items-center justify-between gap-2 pb-2 border-b border-gray-100 dark:border-[#1A1A1A] min-w-0">
         <div className="min-w-0 flex-1 truncate">
           <h3 className="font-extrabold text-gray-900 dark:text-slate-100 text-xs sm:text-sm uppercase tracking-wider truncate">SCORES HISTORY</h3>
           <p className="mt-0.5 text-[11px] sm:text-xs font-bold text-gray-400 dark:text-slate-400 uppercase tracking-wider truncate">
@@ -2228,10 +2245,7 @@ const ScoreHistoryList: React.FC<ScoreProps> = ({ studentId, reloadTrigger, onGr
                 label={group.sessionLabel || 'RECORD ENTRY'}
                 time={group.sessionTime}
               />
-              <div className="mb-3 flex items-center justify-between text-xs text-gray-500">
-                <span className="font-semibold text-gray-600 dark:text-slate-300">
-                  {group.label}
-                </span>
+              <div className="mb-1.5 flex items-center justify-end text-xs text-gray-500">
                 <span className="text-[11px] font-semibold text-gray-400">
                   {group.records.length} Record{group.records.length !== 1 ? 's' : ''}
                 </span>
@@ -2497,47 +2511,52 @@ const AttendanceHistoryList: React.FC<AttendanceProps> = ({ studentId, reloadTri
       <button
         type="button"
         onClick={() => toggleSort(sortKey)}
-        className="inline-flex items-center gap-1.5 text-left transition-colors hover:text-gray-900 dark:hover:text-slate-100 cursor-pointer select-none"
+        className="inline-flex items-center gap-0.5 text-left transition-colors hover:text-gray-900 dark:hover:text-slate-100 cursor-pointer select-none"
         aria-label={`Sort by ${label}`}
       >
         <span className={isActive ? 'text-[var(--brand)] font-extrabold' : ''}>{label}</span>
         {isActive ? (
-          sortConfig.direction === 'asc' ? <ChevronUp className="w-3.5 h-3.5 text-[var(--brand)] shrink-0" /> : <ChevronDown className="w-3.5 h-3.5 text-[var(--brand)] shrink-0" />
+          sortConfig.direction === 'asc' ? <ChevronUp className="w-3 h-3 text-[var(--brand)] shrink-0" /> : <ChevronDown className="w-3 h-3 text-[var(--brand)] shrink-0" />
         ) : (
-          <ArrowUpDown className="w-3.5 h-3.5 opacity-40 hover:opacity-75 shrink-0" />
+          <ArrowUpDown className="w-3 h-3 opacity-40 hover:opacity-75 shrink-0" />
         )}
       </button>
     );
   };
 
   const renderTable = (records: Attendance[]) => (
-    <div className="overflow-x-auto rounded-md border border-gray-200 dark:border-[#1A1A1A]">
-      <table className="min-w-full divide-y divide-gray-100 dark:divide-[#1A1A1A] text-xs sm:text-sm">
-        <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] shadow-xs">
+    <div className="overflow-x-auto table-scroll-container rounded-md border border-gray-200 dark:border-[#1A1A1A]">
+      <table className="w-full divide-y divide-gray-100 dark:divide-[#1A1A1A] text-left text-[10px] xl:text-[10.5px] leading-tight font-normal">
+        <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] shadow-xs">
           <tr className="divide-x divide-gray-100 dark:divide-[#1A1A1A] bg-gray-50 dark:bg-[#151515]">
-            <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2.5 sm:px-4 py-2 sm:py-2.5 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300">
+            <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2.5 py-2 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap">
               <SortableHeader label="DATE" sortKey="date" />
             </th>
-            <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2.5 sm:px-4 py-2 sm:py-2.5 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300">
+            <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2.5 py-2 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap">
               <SortableHeader label="TIME" sortKey="time" />
             </th>
-            <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2.5 sm:px-4 py-2 sm:py-2.5 text-left text-[10.5px] font-extrabold uppercase tracking-wider text-gray-600 dark:text-slate-300">
+            <th className="sticky top-0 z-10 bg-gray-50 dark:bg-[#151515] border-b border-gray-200 dark:border-[#222222] px-2.5 py-2 text-left text-[9.5px] xl:text-[10px] font-extrabold uppercase tracking-wide text-gray-600 dark:text-slate-300 whitespace-nowrap">
               <SortableHeader label="STATUS" sortKey="status" />
             </th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A] bg-white dark:bg-[#111111]">
+        <tbody className="divide-y divide-gray-100 dark:divide-[#1A1A1A]">
           {records.map((log) => (
-            <tr key={log.id} className="group divide-x divide-gray-100 dark:divide-[#1A1A1A] transition-colors hover:bg-gray-50/80 dark:hover:bg-[#151515]">
-              <td className="px-2.5 sm:px-4 py-2.5 sm:py-3 font-bold text-gray-900 dark:text-slate-100 whitespace-nowrap text-xs">
-                {formatDateString(log.date)}
+            <tr key={log.id} className="group divide-x divide-gray-100 dark:divide-[#1A1A1A] odd:bg-white even:bg-slate-50/75 dark:odd:bg-[#0A0A0A] dark:even:bg-[#141414] transition-colors hover:bg-blue-50/40 dark:hover:bg-white/[0.04]">
+              <td className="px-2.5 py-2 whitespace-nowrap">
+                <span
+                  title={formatDateString(log.date)}
+                  className="font-mono font-semibold text-gray-800 dark:text-slate-200 tabular-nums"
+                >
+                  {formatNumericProfileDate(log.date)}
+                </span>
               </td>
-              <td className="px-2.5 sm:px-4 py-2.5 sm:py-3 text-gray-700 dark:text-slate-300 font-mono font-bold text-xs whitespace-nowrap">
+              <td className="px-2.5 py-2 text-gray-700 dark:text-slate-300 font-mono font-semibold whitespace-nowrap">
                 {log.time_in ? formatTimeString(log.time_in) : '—'}
               </td>
-              <td className="px-2.5 sm:px-4 py-2.5 sm:py-3">
+              <td className="px-2.5 py-2 whitespace-nowrap">
                 <span
-                  className={`text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full border uppercase tracking-wider ${log.status === 'present'
+                  className={`inline-flex items-center text-[9.5px] leading-none font-extrabold px-2 py-1 rounded-full border uppercase tracking-wide ${log.status === 'present'
                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-900/60'
                     : 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-400 dark:border-rose-900/60'
                     }`}
@@ -2592,11 +2611,11 @@ const AttendanceHistoryList: React.FC<AttendanceProps> = ({ studentId, reloadTri
 
   return (
     <div
-      className="bg-white dark:bg-[#0A0A0A] rounded-md border border-gray-200 dark:border-[#1A1A1A] p-4 sm:p-6 space-y-3 sm:space-y-4 shadow-sm relative"
+      className="bg-white dark:bg-[#0A0A0A] rounded-md border border-gray-200 dark:border-[#1A1A1A] p-3 sm:p-4 space-y-3 shadow-sm relative"
       style={{ fontFamily: "'Poppins', -apple-system, BlinkMacSystemFont, sans-serif" }}
     >
       {/* ── Header ── */}
-      <div className="flex items-center justify-between gap-2 pb-2.5 sm:pb-3 border-b border-gray-100 dark:border-[#1A1A1A] min-w-0">
+      <div className="flex items-center justify-between gap-2 pb-2 border-b border-gray-100 dark:border-[#1A1A1A] min-w-0">
         <div className="min-w-0 flex-1 truncate">
           <h3 className="font-extrabold text-gray-900 dark:text-slate-100 text-xs sm:text-sm uppercase tracking-wider truncate">STUDENT ATTENDANCE HISTORY</h3>
           <p className="mt-0.5 text-[11px] sm:text-xs font-bold text-gray-400 dark:text-slate-400 uppercase tracking-wider truncate">
@@ -2632,10 +2651,7 @@ const AttendanceHistoryList: React.FC<AttendanceProps> = ({ studentId, reloadTri
                 label={group.sessionLabel || 'ATTENDANCE LOG'}
                 time={group.sessionTime}
               />
-              <div className="mb-3 flex items-center justify-between text-xs text-gray-500">
-                <span className="font-semibold text-gray-600 dark:text-slate-300">
-                  {group.label}
-                </span>
+              <div className="mb-1.5 flex items-center justify-end text-xs text-gray-500">
                 <span className="text-[11px] font-semibold text-gray-400">
                   {group.records.length} Record{group.records.length !== 1 ? 's' : ''}
                 </span>

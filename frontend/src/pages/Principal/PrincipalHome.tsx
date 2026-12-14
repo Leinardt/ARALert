@@ -1050,7 +1050,7 @@ export const PrincipalHome: React.FC = () => {
               </div>
               <div className="flex-1 flex items-center justify-between px-3.5 py-1.5 min-w-0">
                 <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-slate-500 truncate mr-2">
-                  TUTORS
+                  TOTAL TUTORS
                 </p>
                 <p className="text-xs sm:text-sm font-extrabold tracking-tight text-gray-900 dark:text-slate-100 shrink-0">
                   <AnimatedCounter value={totalTutorsCount} />

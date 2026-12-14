@@ -809,11 +809,11 @@ export const StudentQRAttendance: React.FC = () => {
           </div>
         </div>
 
-        {/* TOTAL ABSENT */}
+        {/* TOTAL ABSENCES */}
         <div className="rounded-md border border-rose-500/30 dark:border-rose-500/40 bg-white p-4 min-h-[100px] flex items-center gap-3.5 dark:bg-[#111111] shadow-sm">
           <X className="w-6 h-6 text-rose-600 dark:text-rose-400 shrink-0" strokeWidth={3} />
           <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">TOTAL ABSENT</p>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">TOTAL ABSENCES</p>
             <p className="text-2xl sm:text-3xl font-black text-rose-900 dark:text-rose-100 mt-0.5 tracking-tight">
               <AnimatedCounter value={totalAbsent} />
             </p>

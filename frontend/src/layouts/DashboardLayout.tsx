@@ -468,9 +468,35 @@ export const DashboardLayout: React.FC = () => {
 
   const [isUserMgmtOpen, setIsUserMgmtOpen] = useState<boolean>(isUserMgmtRoute);
 
+  const isTutorAttendanceRoute = location.pathname.startsWith('/tutor/attendance');
+  const [isTutorAttendanceOpen, setIsTutorAttendanceOpen] = useState<boolean>(isTutorAttendanceRoute);
+
+  const isTutorScoresRoute = location.pathname.startsWith('/tutor/scores');
+  const [isTutorScoresOpen, setIsTutorScoresOpen] = useState<boolean>(isTutorScoresRoute);
+
+  const isTutorAnalyticsRoute = location.pathname.startsWith('/tutor/analytics');
+  const [isTutorAnalyticsOpen, setIsTutorAnalyticsOpen] = useState<boolean>(isTutorAnalyticsRoute);
+
+  const activeTutorAnalyticsTab = useMemo<'overall' | 'attendance' | 'score'>(() => {
+    const requestedTab = new URLSearchParams(location.search).get('tab');
+    return requestedTab === 'attendance' || requestedTab === 'score' ? requestedTab : 'overall';
+  }, [location.search]);
+
   useEffect(() => {
     setIsUserMgmtOpen(isUserMgmtRoute);
   }, [location.pathname, isUserMgmtRoute]);
+
+  useEffect(() => {
+    setIsTutorAttendanceOpen(isTutorAttendanceRoute);
+  }, [location.pathname, isTutorAttendanceRoute]);
+
+  useEffect(() => {
+    setIsTutorScoresOpen(isTutorScoresRoute);
+  }, [location.pathname, isTutorScoresRoute]);
+
+  useEffect(() => {
+    setIsTutorAnalyticsOpen(isTutorAnalyticsRoute);
+  }, [location.pathname, isTutorAnalyticsRoute]);
 
   const handleLogout = async () => {
     await logout();
@@ -506,20 +532,26 @@ export const DashboardLayout: React.FC = () => {
   };
 
   const getGreetingName = () => {
-    if (!user) return 'Admin';
+    if (!user) return 'User';
     const first = user.first_name?.trim();
     if (first) return first;
     const fullFirst = user.full_name?.trim().split(/\s+/)[0];
     if (fullFirst) return fullFirst;
-    return user.username || 'Admin';
+    return user.username || 'User';
   };
 
-  const isAdminDashboardRoute =
-    Boolean(user && (user.role === 'admin' || user.is_superuser)) &&
+  const isDashboardHomeRoute =
+    Boolean(user) &&
     (location.pathname === '/admin' ||
       location.pathname === '/admin/' ||
       location.pathname === '/superadmin' ||
-      location.pathname === '/superadmin/');
+      location.pathname === '/superadmin/' ||
+      location.pathname === '/tutor' ||
+      location.pathname === '/tutor/' ||
+      location.pathname === '/principal' ||
+      location.pathname === '/principal/' ||
+      location.pathname === '/student' ||
+      location.pathname === '/student/');
 
   const getUserInitials = () => {
     if (!user) return 'U';
@@ -2056,6 +2088,9 @@ export const DashboardLayout: React.FC = () => {
   const renderNavItems = (collapsed: boolean = false, onItemClick?: () => void) => {
     const handleOtherNavClick = () => {
       setIsUserMgmtOpen(false);
+      setIsTutorAttendanceOpen(false);
+      setIsTutorScoresOpen(false);
+      setIsTutorAnalyticsOpen(false);
       onItemClick?.();
     };
     return (
@@ -2430,7 +2465,7 @@ export const DashboardLayout: React.FC = () => {
         {user?.role === 'tutor' && (
           <>
             <NavSectionHeader label="Classroom" collapsed={collapsed} isFirst />
-            <Link to="/tutor" onClick={onItemClick} className={navLinkClass(isActive('/tutor'), collapsed)} title="Dashboard">
+            <Link to="/tutor" onClick={handleOtherNavClick} className={navLinkClass(isActive('/tutor'), collapsed)} title="Dashboard">
               <AssetSidebarIcon
                 darkSrc={dashboardDarkDefault}
                 darkActiveSrc={dashboardDarkActive}
@@ -2444,40 +2479,198 @@ export const DashboardLayout: React.FC = () => {
               {!collapsed && <span className="truncate">Dashboard</span>}
             </Link>
 
-            <Link
-              to="/tutor/attendance/generate"
-              onClick={onItemClick}
-              className={navLinkClass(isActivePrefix('/tutor/attendance'), collapsed)}
-              title="QR Attendance"
-            >
-              <AssetSidebarIcon
-                darkSrc={qrDarkDefault}
-                darkActiveSrc={qrDarkActive}
-                lightSrc={qrLightDefault}
-                lightActiveSrc={qrLightActive}
-                active={isActivePrefix('/tutor/attendance')}
-                alt="QR Attendance"
-                size={18}
-                theme={theme}
-              />
-              {!collapsed && <span className="truncate">QR Attendance</span>}
-            </Link>
+            {collapsed ? (
+              <Link
+                to="/tutor/attendance/generate"
+                onClick={onItemClick}
+                className={navLinkClass(isTutorAttendanceRoute, collapsed)}
+                title="QR Attendance"
+              >
+                <AssetSidebarIcon
+                  darkSrc={qrDarkDefault}
+                  darkActiveSrc={qrDarkActive}
+                  lightSrc={qrLightDefault}
+                  lightActiveSrc={qrLightActive}
+                  active={isTutorAttendanceRoute}
+                  alt="QR Attendance"
+                  size={18}
+                  theme={theme}
+                />
+              </Link>
+            ) : (
+              <div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsTutorAttendanceOpen((prev) => !prev);
+                    setIsTutorScoresOpen(false);
+                    setIsTutorAnalyticsOpen(false);
+                  }}
+                  className={`${navLinkClass(isTutorAttendanceRoute, false)} w-full cursor-pointer`}
+                  aria-expanded={isTutorAttendanceOpen}
+                  title="QR Attendance"
+                >
+                  <AssetSidebarIcon
+                    darkSrc={qrDarkDefault}
+                    darkActiveSrc={qrDarkActive}
+                    lightSrc={qrLightDefault}
+                    lightActiveSrc={qrLightActive}
+                    active={isTutorAttendanceRoute}
+                    alt="QR Attendance"
+                    size={18}
+                    theme={theme}
+                  />
+                  <span className="truncate">QR Attendance</span>
+                </button>
+                <div
+                  aria-hidden={!isTutorAttendanceOpen}
+                  className={`grid transition-[grid-template-rows,margin,opacity] duration-300 ease-out ${
+                    isTutorAttendanceOpen
+                      ? 'grid-rows-[1fr] mt-1 opacity-100'
+                      : 'grid-rows-[0fr] mt-0 opacity-0 pointer-events-none'
+                  }`}
+                  style={{
+                    transitionDelay: isTutorAttendanceOpen ? '0ms' : '105ms',
+                  }}
+                >
+                  <div className="overflow-hidden">
+                    <div className="ml-4 pl-3 py-0.5 space-y-1 border-l border-gray-200 dark:border-[#222222]">
+                      {[
+                        {
+                          label: 'QR Session',
+                          to: '/tutor/attendance/generate',
+                          active: isActive('/tutor/attendance') || isActive('/tutor/attendance/generate'),
+                        },
+                        {
+                          label: 'Manual Session',
+                          to: '/tutor/attendance/manual',
+                          active: isActive('/tutor/attendance/manual'),
+                        },
+                        {
+                          label: 'Attendance History',
+                          to: '/tutor/attendance/history',
+                          active: isActive('/tutor/attendance/history'),
+                        },
+                      ].map((sub, idx, arr) => (
+                        <Link
+                          key={sub.to}
+                          to={sub.to}
+                          onClick={onItemClick}
+                          tabIndex={isTutorAttendanceOpen ? 0 : -1}
+                          style={{
+                            transitionDelay: isTutorAttendanceOpen
+                              ? `${idx * 45}ms`
+                              : `${(arr.length - 1 - idx) * 35}ms`,
+                          }}
+                          className={`sidebar-item ${sub.active ? 'active' : ''} !py-1.5 !px-3 !text-xs truncate transform ${
+                            isTutorAttendanceOpen
+                              ? 'opacity-100 translate-y-0 scale-100'
+                              : 'opacity-0 -translate-y-1.5 scale-[0.97]'
+                          }`}
+                        >
+                          {sub.label}
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
 
-            <Link to="/tutor/scores" onClick={onItemClick} className={navLinkClass(isActivePrefix('/tutor/scores'), collapsed)} title="Score">
-              <AssetSidebarIcon
-                darkSrc={scoreDarkDefault}
-                darkActiveSrc={scoreDarkActive}
-                lightSrc={scoreLightDefault}
-                lightActiveSrc={scoreLightActive}
-                active={isActivePrefix('/tutor/scores')}
-                alt="Score"
-                size={18}
-                theme={theme}
-              />
-              {!collapsed && <span className="truncate">Score</span>}
-            </Link>
+            {collapsed ? (
+              <Link
+                to="/tutor/scores/entry"
+                onClick={onItemClick}
+                className={navLinkClass(isTutorScoresRoute, collapsed)}
+                title="Score"
+              >
+                <AssetSidebarIcon
+                  darkSrc={scoreDarkDefault}
+                  darkActiveSrc={scoreDarkActive}
+                  lightSrc={scoreLightDefault}
+                  lightActiveSrc={scoreLightActive}
+                  active={isTutorScoresRoute}
+                  alt="Score"
+                  size={18}
+                  theme={theme}
+                />
+              </Link>
+            ) : (
+              <div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsTutorScoresOpen((prev) => !prev);
+                    setIsTutorAttendanceOpen(false);
+                    setIsTutorAnalyticsOpen(false);
+                  }}
+                  className={`${navLinkClass(isTutorScoresRoute, false)} w-full cursor-pointer`}
+                  aria-expanded={isTutorScoresOpen}
+                  title="Score"
+                >
+                  <AssetSidebarIcon
+                    darkSrc={scoreDarkDefault}
+                    darkActiveSrc={scoreDarkActive}
+                    lightSrc={scoreLightDefault}
+                    lightActiveSrc={scoreLightActive}
+                    active={isTutorScoresRoute}
+                    alt="Score"
+                    size={18}
+                    theme={theme}
+                  />
+                  <span className="truncate">Score</span>
+                </button>
+                <div
+                  aria-hidden={!isTutorScoresOpen}
+                  className={`grid transition-[grid-template-rows,margin,opacity] duration-300 ease-out ${
+                    isTutorScoresOpen
+                      ? 'grid-rows-[1fr] mt-1 opacity-100'
+                      : 'grid-rows-[0fr] mt-0 opacity-0 pointer-events-none'
+                  }`}
+                  style={{
+                    transitionDelay: isTutorScoresOpen ? '0ms' : '70ms',
+                  }}
+                >
+                  <div className="overflow-hidden">
+                    <div className="ml-4 pl-3 py-0.5 space-y-1 border-l border-gray-200 dark:border-[#222222]">
+                      {[
+                        {
+                          label: 'Score Entry',
+                          to: '/tutor/scores/entry',
+                          active: isActive('/tutor/scores') || isActive('/tutor/scores/entry'),
+                        },
+                        {
+                          label: 'Score History',
+                          to: '/tutor/scores/history',
+                          active: isActive('/tutor/scores/history'),
+                        },
+                      ].map((sub, idx, arr) => (
+                        <Link
+                          key={sub.to}
+                          to={sub.to}
+                          onClick={onItemClick}
+                          tabIndex={isTutorScoresOpen ? 0 : -1}
+                          style={{
+                            transitionDelay: isTutorScoresOpen
+                              ? `${idx * 45}ms`
+                              : `${(arr.length - 1 - idx) * 35}ms`,
+                          }}
+                          className={`sidebar-item ${sub.active ? 'active' : ''} !py-1.5 !px-3 !text-xs truncate transform ${
+                            isTutorScoresOpen
+                              ? 'opacity-100 translate-y-0 scale-100'
+                              : 'opacity-0 -translate-y-1.5 scale-[0.97]'
+                          }`}
+                        >
+                          {sub.label}
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
 
-            <Link to="/tutor/students" onClick={onItemClick} className={navLinkClass(isActivePrefix('/tutor/students'), collapsed)} title="Assigned Students">
+            <Link to="/tutor/students" onClick={handleOtherNavClick} className={navLinkClass(isActivePrefix('/tutor/students'), collapsed)} title="Assigned Students">
               <AssetSidebarIcon
                 darkSrc={studentsDarkDefault}
                 darkActiveSrc={studentsDarkActive}
@@ -2492,21 +2685,105 @@ export const DashboardLayout: React.FC = () => {
             </Link>
 
             <NavSectionHeader label="Progress & History" collapsed={collapsed} />
-            <Link to="/tutor/analytics" onClick={onItemClick} className={navLinkClass(isActive('/tutor/analytics'), collapsed)} title="Data Analytics">
-              <AssetSidebarIcon
-                darkSrc={analyticsDarkDefault}
-                darkActiveSrc={analyticsDarkActive}
-                lightSrc={analyticsLightDefault}
-                lightActiveSrc={analyticsLightActive}
-                active={isActive('/tutor/analytics')}
-                alt="Data Analytics"
-                size={18}
-                theme={theme}
-              />
-              {!collapsed && <span className="truncate">Data Analytics</span>}
-            </Link>
+            {collapsed ? (
+              <Link
+                to="/tutor/analytics?tab=overall"
+                onClick={onItemClick}
+                className={navLinkClass(isTutorAnalyticsRoute, collapsed)}
+                title="Data Analytics"
+              >
+                <AssetSidebarIcon
+                  darkSrc={analyticsDarkDefault}
+                  darkActiveSrc={analyticsDarkActive}
+                  lightSrc={analyticsLightDefault}
+                  lightActiveSrc={analyticsLightActive}
+                  active={isTutorAnalyticsRoute}
+                  alt="Data Analytics"
+                  size={18}
+                  theme={theme}
+                />
+              </Link>
+            ) : (
+              <div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsTutorAnalyticsOpen((prev) => !prev);
+                    setIsTutorAttendanceOpen(false);
+                    setIsTutorScoresOpen(false);
+                  }}
+                  className={`${navLinkClass(isTutorAnalyticsRoute, false)} w-full cursor-pointer`}
+                  aria-expanded={isTutorAnalyticsOpen}
+                  title="Data Analytics"
+                >
+                  <AssetSidebarIcon
+                    darkSrc={analyticsDarkDefault}
+                    darkActiveSrc={analyticsDarkActive}
+                    lightSrc={analyticsLightDefault}
+                    lightActiveSrc={analyticsLightActive}
+                    active={isTutorAnalyticsRoute}
+                    alt="Data Analytics"
+                    size={18}
+                    theme={theme}
+                  />
+                  <span className="truncate">Data Analytics</span>
+                </button>
+                <div
+                  aria-hidden={!isTutorAnalyticsOpen}
+                  className={`grid transition-[grid-template-rows,margin,opacity] duration-300 ease-out ${
+                    isTutorAnalyticsOpen
+                      ? 'grid-rows-[1fr] mt-1 opacity-100'
+                      : 'grid-rows-[0fr] mt-0 opacity-0 pointer-events-none'
+                  }`}
+                  style={{
+                    transitionDelay: isTutorAnalyticsOpen ? '0ms' : '105ms',
+                  }}
+                >
+                  <div className="overflow-hidden">
+                    <div className="ml-4 pl-3 py-0.5 space-y-1 border-l border-gray-200 dark:border-[#222222]">
+                      {[
+                        {
+                          label: 'Overall',
+                          to: '/tutor/analytics?tab=overall',
+                          active: isTutorAnalyticsRoute && activeTutorAnalyticsTab === 'overall',
+                        },
+                        {
+                          label: 'Attendance',
+                          to: '/tutor/analytics?tab=attendance',
+                          active: isTutorAnalyticsRoute && activeTutorAnalyticsTab === 'attendance',
+                        },
+                        {
+                          label: 'Score',
+                          to: '/tutor/analytics?tab=score',
+                          active: isTutorAnalyticsRoute && activeTutorAnalyticsTab === 'score',
+                        },
+                      ].map((sub, idx, arr) => (
+                        <Link
+                          key={sub.to}
+                          to={sub.to}
+                          onClick={onItemClick}
+                          tabIndex={isTutorAnalyticsOpen ? 0 : -1}
+                          style={{
+                            transitionDelay: isTutorAnalyticsOpen
+                              ? `${idx * 45}ms`
+                              : `${(arr.length - 1 - idx) * 35}ms`,
+                          }}
+                          className={`sidebar-item ${sub.active ? 'active' : ''} !py-1.5 !px-3 !text-xs truncate transform ${
+                            isTutorAnalyticsOpen
+                              ? 'opacity-100 translate-y-0 scale-100'
+                              : 'opacity-0 -translate-y-1.5 scale-[0.97]'
+                          }`}
+                        >
+                          {sub.label}
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
 
-            <Link to="/tutor/archive" onClick={onItemClick} className={navLinkClass(isActive('/tutor/archive'), collapsed)} title="Archive">
+            <Link to="/tutor/archive" onClick={handleOtherNavClick} className={navLinkClass(isActive('/tutor/archive'), collapsed)} title="Archive">
               <ArchiveNavIcon active={isActive('/tutor/archive')} theme={theme} />
               {!collapsed && <span className="truncate">Archive</span>}
             </Link>
@@ -3064,7 +3341,7 @@ export const DashboardLayout: React.FC = () => {
               <Menu size={20} />
             </button>
             <h1
-              className="truncate text-sm sm:text-base md:text-lg font-bold text-slate-900 dark:text-white tracking-tight py-1"
+              className="shrink-0 truncate text-sm sm:text-base md:text-lg font-bold text-slate-900 dark:text-white tracking-tight py-1"
               style={{
                 margin: 0,
                 fontFamily: 'var(--font-heading)',
@@ -3074,11 +3351,12 @@ export const DashboardLayout: React.FC = () => {
             >
               {getPageTitle()}
             </h1>
+            <div id="tutor-topbar-class-slot" className="flex items-center min-w-0 flex-1" />
           </div>
 
           {/* Right controls */}
           <div className="flex items-center gap-1.5 xs:gap-2 sm:gap-3 relative shrink-0">
-            {isAdminDashboardRoute && (
+            {isDashboardHomeRoute && (
               <span
                 className="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400 truncate max-w-[130px] sm:max-w-[220px] select-none mr-1"
                 title={`Hello, ${getDisplayName()}`}

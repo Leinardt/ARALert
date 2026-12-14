@@ -257,10 +257,89 @@ export const Landing: React.FC = () => {
     SLIDES.findIndex((slide) => slide.id === activeSection)
   );
 
-  const goToSlide = useCallback(
-    (index: number) => {
-      const clamped = (index + SLIDES.length) % SLIDES.length;
-      setActiveSection(SLIDES[clamped].id);
+  // Seamless infinite carousel track:
+  // [0: FAQ clone, 1: Home, 2: About, 3: Features, 4: FAQ, 5: Home clone]
+  const [trackIndex, setTrackIndex] = useState<number>(() => activeIndex + 1);
+  const [isTrackAnimated, setIsTrackAnimated] = useState<boolean>(true);
+  const trackIndexRef = useRef<number>(trackIndex);
+  trackIndexRef.current = trackIndex;
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const skipExternalSyncRef = useRef<boolean>(false);
+
+  const finalizeWrapIfNeeded = useCallback(() => {
+    const cur = trackIndexRef.current;
+    if (cur === SLIDES.length + 1) {
+      setIsTrackAnimated(false);
+      setTrackIndex(1);
+    } else if (cur === 0) {
+      setIsTrackAnimated(false);
+      setTrackIndex(SLIDES.length);
+    }
+  }, []);
+
+  // Re-enable CSS transition smoothly after an instant wrap snap
+  useEffect(() => {
+    if (isTrackAnimated) return;
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        setIsTrackAnimated(true);
+      });
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      if (raf2) cancelAnimationFrame(raf2);
+    };
+  }, [isTrackAnimated]);
+
+  // Safety fallback wrap finalizer (e.g., when prefers-reduced-motion disables transitions)
+  useEffect(() => {
+    if (trackIndex !== 0 && trackIndex !== SLIDES.length + 1) return;
+    const timer = window.setTimeout(() => {
+      finalizeWrapIfNeeded();
+    }, 560);
+    return () => window.clearTimeout(timer);
+  }, [trackIndex, finalizeWrapIfNeeded]);
+
+  // Sync external navigation (top navbar clicks / hero FAQ button) to real track slots 1..4
+  useEffect(() => {
+    if (skipExternalSyncRef.current) {
+      skipExternalSyncRef.current = false;
+      return;
+    }
+    setIsTrackAnimated(true);
+    setTrackIndex(activeIndex + 1);
+  }, [activeIndex]);
+
+  const stepSlide = useCallback(
+    (delta: 1 | -1) => {
+      const curTrack = trackIndexRef.current;
+      let nextTrack = curTrack + delta;
+
+      // Handle rapid clicks while already sitting on a wrap clone
+      if (nextTrack > SLIDES.length + 1) {
+        if (trackRef.current) {
+          trackRef.current.style.transition = 'none';
+          trackRef.current.style.transform = `translateX(-${1 * 100}%)`;
+          void trackRef.current.getBoundingClientRect();
+          trackRef.current.style.transition = '';
+        }
+        nextTrack = 2;
+      } else if (nextTrack < 0) {
+        if (trackRef.current) {
+          trackRef.current.style.transition = 'none';
+          trackRef.current.style.transform = `translateX(-${SLIDES.length * 100}%)`;
+          void trackRef.current.getBoundingClientRect();
+          trackRef.current.style.transition = '';
+        }
+        nextTrack = SLIDES.length - 1;
+      }
+
+      const nextRealIndex = (nextTrack - 1 + SLIDES.length) % SLIDES.length;
+      skipExternalSyncRef.current = true;
+      setIsTrackAnimated(true);
+      setTrackIndex(nextTrack);
+      setActiveSection(SLIDES[nextRealIndex].id);
     },
     [setActiveSection]
   );
@@ -279,16 +358,16 @@ export const Landing: React.FC = () => {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (e.key === 'ArrowRight') {
         e.preventDefault();
-        goToSlide(activeIndex + 1);
+        stepSlide(1);
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        goToSlide(activeIndex - 1);
+        stepSlide(-1);
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeIndex, goToSlide]);
+  }, [stepSlide]);
 
   const getDashboardLink = () => {
     if (!user) return '/login';
@@ -310,9 +389,183 @@ export const Landing: React.FC = () => {
     const delta = touchStartX.current - endX;
     touchStartX.current = null;
     if (Math.abs(delta) > 55) {
-      goToSlide(delta > 0 ? activeIndex + 1 : activeIndex - 1);
+      stepSlide(delta > 0 ? 1 : -1);
     }
   };
+
+  const renderHomeSlide = (isClone: boolean) => (
+    <section
+      id={isClone ? undefined : 'home'}
+      aria-hidden={isClone || activeSection !== 'home'}
+      className={`w-full shrink-0 px-6 sm:px-10 lg:px-20 py-6 sm:py-10 box-border ${
+        activeSection !== 'home' ? 'max-h-[540px] overflow-hidden' : ''
+      } ${isClone ? 'pointer-events-none select-none' : ''}`}
+    >
+      <div className="max-w-7xl mx-auto w-full">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
+          {/* Left Side: Animated Large Brand Logo */}
+          <div className="lg:col-span-5 flex flex-col items-center justify-center">
+            <div className="group relative flex flex-col items-center">
+              <div className="hero-logo-float">
+                <img
+                  src={LogoImg}
+                  alt={isClone ? '' : 'ARALert Logo'}
+                  className="w-40 sm:w-52 md:w-64 lg:w-[290px] xl:w-[330px] h-auto object-contain select-none transition-transform duration-500 ease-out group-hover:scale-[1.04] group-hover:-rotate-2 drop-shadow-[0_20px_40px_rgba(0,82,183,0.16)] dark:drop-shadow-[0_24px_52px_rgba(59,130,246,0.22)] dark:brightness-110"
+                />
+              </div>
+              {/* Synchronized ambient floor shadow */}
+              <div
+                aria-hidden="true"
+                className="hero-logo-shadow mt-6 w-28 sm:w-36 lg:w-44 h-4 rounded-full bg-[#0052B7]/35 dark:bg-blue-400/35 blur-md pointer-events-none"
+              />
+            </div>
+          </div>
+
+          {/* Right Side: Main Hero Copy & Actions */}
+          <div className="lg:col-span-7 text-center lg:text-left">
+            {isClone ? (
+              <div className="font-heading text-5xl sm:text-6xl md:text-7xl lg:text-[5.25rem] font-extrabold tracking-[-0.04em] leading-none select-none text-[#0052B7] dark:text-blue-400 mb-6 sm:mb-7">
+                ARALert
+              </div>
+            ) : (
+              <h1 className="font-heading text-5xl sm:text-6xl md:text-7xl lg:text-[5.25rem] font-extrabold tracking-[-0.04em] leading-none select-none text-[#0052B7] dark:text-blue-400 mb-6 sm:mb-7">
+                ARALert
+              </h1>
+            )}
+
+            <p className="max-w-2xl mx-auto lg:mx-0 text-lg sm:text-xl md:text-[1.25rem] leading-[1.7] tracking-[-0.01em] text-slate-600 dark:text-slate-300 font-medium mb-9 sm:mb-10">
+              A Student Performance Monitoring and Early Academic Risk Detection System for the ARAL Program of Palanas National Agriculture High School.
+            </p>
+
+            <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3.5 sm:gap-4">
+              <Link
+                id={isClone ? undefined : 'hero-portal-cta'}
+                to={isAuthenticated ? getDashboardLink() : '/login'}
+                tabIndex={!isClone && activeSection === 'home' ? 0 : -1}
+                onClick={() => {
+                  if (!isClone) window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="group inline-flex items-center justify-center gap-2.5 h-12 px-7 rounded-xl bg-[#0052B7] hover:bg-[#003982] dark:bg-[#0052B7] dark:hover:bg-[#2563EB] text-white font-semibold text-sm sm:text-[15px] whitespace-nowrap cursor-pointer select-none transition-all duration-200 shadow-[0_8px_24px_-6px_rgba(0,82,183,0.42)] hover:shadow-[0_14px_30px_-6px_rgba(0,57,130,0.58)] hover:-translate-y-0.5 active:translate-y-0"
+              >
+                <span>
+                  {isAuthenticated ? 'Go to Dashboard' : 'Access System Portal'}
+                </span>
+                <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform duration-200 shrink-0" />
+              </Link>
+
+              <button
+                id={isClone ? undefined : 'hero-faq-cta'}
+                type="button"
+                tabIndex={!isClone && activeSection === 'home' ? 0 : -1}
+                onClick={() => {
+                  if (!isClone) setActiveSection('faq');
+                }}
+                className="group inline-flex items-center justify-center h-12 px-7 rounded-xl bg-white/85 dark:bg-white/[0.06] backdrop-blur-md border border-slate-200/90 dark:border-white/15 text-slate-900 dark:text-white hover:border-[#0052B7] dark:hover:border-blue-400 hover:text-[#0052B7] dark:hover:text-blue-400 font-semibold text-sm sm:text-[15px] whitespace-nowrap cursor-pointer select-none transition-all duration-200 shadow-[0_2px_10px_rgba(15,23,42,0.04)]"
+              >
+                <span>FAQ</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+
+  const renderFaqSlide = (isClone: boolean) => (
+    <section
+      id={isClone ? undefined : 'faq'}
+      aria-hidden={isClone || activeSection !== 'faq'}
+      className={`w-full shrink-0 px-6 sm:px-10 lg:px-20 py-6 sm:py-10 box-border ${
+        activeSection !== 'faq' ? 'max-h-[540px] overflow-hidden' : ''
+      } ${isClone ? 'pointer-events-none select-none' : ''}`}
+    >
+      <div className="max-w-7xl mx-auto w-full">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start text-left">
+          {/* Header Column */}
+          <div className="lg:col-span-4">
+            <div className="text-xs font-semibold tracking-[0.14em] uppercase text-[#0052B7] dark:text-blue-400 mb-3">
+              Frequently Asked Questions
+            </div>
+            <h2 className="text-2xl sm:text-3xl lg:text-[2.5rem] font-extrabold text-slate-900 dark:text-white tracking-tight leading-[1.15] mb-4">
+              Everything you need to know.
+            </h2>
+            <p className="text-sm sm:text-base lg:text-[17px] text-slate-600 dark:text-slate-300 leading-relaxed">
+              Find clear answers regarding ARALert workflows, early risk detection, and attendance verification.
+            </p>
+          </div>
+
+          {/* Accordion Column */}
+          <div className="lg:col-span-8 rounded-2xl bg-white/95 dark:bg-neutral-900/80 backdrop-blur-xl border border-slate-200/90 dark:border-white/15 divide-y divide-slate-200/85 dark:divide-white/10 shadow-[0_10px_28px_rgba(15,23,42,0.08)] dark:shadow-none overflow-hidden">
+            {FAQ_DATA.map((faq) => {
+              const isOpen = !isClone && openFAQ === faq.id;
+
+              return (
+                <div
+                  key={faq.id}
+                  className={`transition-colors duration-200 ${
+                    isOpen
+                      ? 'bg-white/60 dark:bg-white/[0.02]'
+                      : 'hover:bg-white/40 dark:hover:bg-white/[0.01]'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    id={isClone ? undefined : `faq-question-${faq.id}`}
+                    tabIndex={!isClone && activeSection === 'faq' ? 0 : -1}
+                    aria-expanded={isOpen}
+                    aria-controls={isClone ? undefined : `faq-answer-${faq.id}`}
+                    onClick={() => {
+                      if (!isClone) toggleFAQ(faq.id);
+                    }}
+                    className="w-full flex items-center justify-between gap-4 px-6 sm:px-8 py-4 sm:py-5 text-left cursor-pointer select-none group"
+                  >
+                    <span
+                      className={`text-base sm:text-[17px] font-semibold tracking-tight leading-snug transition-colors ${
+                        isOpen
+                          ? 'text-[#0052B7] dark:text-blue-400'
+                          : 'text-slate-900 dark:text-white group-hover:text-[#0052B7] dark:group-hover:text-blue-400'
+                      }`}
+                    >
+                      {faq.question}
+                    </span>
+
+                    <div
+                      className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-all duration-200 ${
+                        isOpen
+                          ? 'bg-[#0052B7]/10 dark:bg-blue-400/15 text-[#0052B7] dark:text-blue-400'
+                          : 'text-slate-400 dark:text-slate-500 group-hover:text-[#0052B7] dark:group-hover:text-blue-400'
+                      }`}
+                    >
+                      <ChevronDown
+                        className={`w-4 h-4 transition-transform duration-200 ease-out ${
+                          isOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </div>
+                  </button>
+
+                  <div
+                    id={isClone ? undefined : `faq-answer-${faq.id}`}
+                    role="region"
+                    aria-labelledby={isClone ? undefined : `faq-question-${faq.id}`}
+                    className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
+                      isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                    }`}
+                  >
+                    <div className="overflow-hidden">
+                      <p className="px-6 sm:px-8 pb-5 text-sm sm:text-[15px] text-slate-700 dark:text-slate-200 leading-relaxed">
+                        {faq.answer}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
 
   return (
     <div
@@ -391,7 +644,7 @@ export const Landing: React.FC = () => {
           <>
             <button
               type="button"
-              onClick={() => goToSlide(activeIndex - 1)}
+              onClick={() => stepSlide(-1)}
               aria-label="Previous slide"
               className="hidden lg:flex items-center justify-center fixed left-3 xl:left-5 top-1/2 -translate-y-1/2 z-30 p-2 bg-transparent border-0 text-slate-400/80 dark:text-slate-500/80 hover:text-slate-700 dark:hover:text-slate-200 transition-colors duration-200 cursor-pointer"
             >
@@ -400,7 +653,7 @@ export const Landing: React.FC = () => {
 
             <button
               type="button"
-              onClick={() => goToSlide(activeIndex + 1)}
+              onClick={() => stepSlide(1)}
               aria-label="Next slide"
               className="hidden lg:flex items-center justify-center fixed right-3 xl:right-5 top-1/2 -translate-y-1/2 z-30 p-2 bg-transparent border-0 text-slate-400/80 dark:text-slate-500/80 hover:text-slate-700 dark:hover:text-slate-200 transition-colors duration-200 cursor-pointer"
             >
@@ -411,83 +664,30 @@ export const Landing: React.FC = () => {
         )}
 
       {/* ═══════════════════════════════════════════════════════════════
-          FULL-WIDTH EDGE-TO-EDGE HORIZONTAL CAROUSEL STAGE
+          FULL-WIDTH EDGE-TO-EDGE INFINITE-LOOP CAROUSEL STAGE
           ═══════════════════════════════════════════════════════════════ */}
       <div className="relative z-[2] w-full overflow-hidden">
         <div
-          className="flex w-full items-start lg:items-center transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform"
-          style={{ transform: `translateX(-${activeIndex * 100}%)` }}
+          ref={trackRef}
+          onTransitionEnd={(e) => {
+            if (e.target === e.currentTarget && e.propertyName === 'transform') {
+              finalizeWrapIfNeeded();
+            }
+          }}
+          className={`flex w-full items-start lg:items-center will-change-transform ${
+            isTrackAnimated
+              ? 'transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]'
+              : 'transition-none'
+          }`}
+          style={{ transform: `translateX(-${trackIndex * 100}%)` }}
         >
+          {/* ── Leading Wrap Clone: FAQ (for seamless left loop from Home) ── */}
+          {renderFaqSlide(true)}
+
           {/* ───────────────────────────────────────────────────────────
               SLIDE 1: HOME (Original Hero Design)
               ─────────────────────────────────────────────────────────── */}
-          <section
-            id="home"
-            aria-hidden={activeSection !== 'home'}
-            className={`w-full shrink-0 px-6 sm:px-10 lg:px-20 py-6 sm:py-10 box-border ${
-              activeSection !== 'home' ? 'max-h-[540px] overflow-hidden' : ''
-            }`}
-          >
-            <div className="max-w-7xl mx-auto w-full">
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
-                {/* Left Side: Animated Large Brand Logo */}
-                <div className="lg:col-span-5 flex flex-col items-center justify-center">
-                  <div className="group relative flex flex-col items-center">
-                    <div className="hero-logo-float">
-                      <img
-                        src={LogoImg}
-                        alt="ARALert Logo"
-                        className="w-40 sm:w-52 md:w-64 lg:w-[290px] xl:w-[330px] h-auto object-contain select-none transition-transform duration-500 ease-out group-hover:scale-[1.04] group-hover:-rotate-2 drop-shadow-[0_20px_40px_rgba(0,82,183,0.16)] dark:drop-shadow-[0_24px_52px_rgba(59,130,246,0.22)] dark:brightness-110"
-                      />
-                    </div>
-                    {/* Synchronized ambient floor shadow */}
-                    <div
-                      aria-hidden="true"
-                      className="hero-logo-shadow mt-6 w-28 sm:w-36 lg:w-44 h-4 rounded-full bg-[#0052B7]/35 dark:bg-blue-400/35 blur-md pointer-events-none"
-                    />
-                  </div>
-                </div>
-
-                {/* Right Side: Main Hero Copy & Actions */}
-                <div className="lg:col-span-7 text-center lg:text-left">
-                  <h1 className="text-5xl sm:text-6xl md:text-7xl lg:text-[5.25rem] font-extrabold tracking-[-0.04em] leading-none select-none text-[#0052B7] dark:text-blue-400 mb-6 sm:mb-7">
-                    ARALert
-                  </h1>
-
-                  <p className="max-w-2xl mx-auto lg:mx-0 text-lg sm:text-xl md:text-[1.25rem] leading-[1.7] tracking-[-0.01em] text-slate-600 dark:text-slate-300 font-medium mb-9 sm:mb-10">
-                    A Student Performance Monitoring and Early Academic Risk Detection System for the ARAL Program of Palanas National Agriculture High School.
-                  </p>
-
-                  <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3.5 sm:gap-4">
-                    <Link
-                      id="hero-portal-cta"
-                      to={isAuthenticated ? getDashboardLink() : '/login'}
-                      tabIndex={activeSection === 'home' ? 0 : -1}
-                      onClick={() => {
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                      }}
-                      className="group inline-flex items-center justify-center gap-2.5 h-12 px-7 rounded-xl bg-[#0052B7] hover:bg-[#003982] dark:bg-[#0052B7] dark:hover:bg-[#2563EB] text-white font-semibold text-sm sm:text-[15px] whitespace-nowrap cursor-pointer select-none transition-all duration-200 shadow-[0_8px_24px_-6px_rgba(0,82,183,0.42)] hover:shadow-[0_14px_30px_-6px_rgba(0,57,130,0.58)] hover:-translate-y-0.5 active:translate-y-0"
-                    >
-                      <span>
-                        {isAuthenticated ? 'Go to Dashboard' : 'Access System Portal'}
-                      </span>
-                      <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform duration-200 shrink-0" />
-                    </Link>
-
-                    <button
-                      id="hero-faq-cta"
-                      type="button"
-                      tabIndex={activeSection === 'home' ? 0 : -1}
-                      onClick={() => setActiveSection('faq')}
-                      className="group inline-flex items-center justify-center h-12 px-7 rounded-xl bg-white/85 dark:bg-white/[0.06] backdrop-blur-md border border-slate-200/90 dark:border-white/15 text-slate-900 dark:text-white hover:border-[#0052B7] dark:hover:border-blue-400 hover:text-[#0052B7] dark:hover:text-blue-400 font-semibold text-sm sm:text-[15px] whitespace-nowrap cursor-pointer select-none transition-all duration-200 shadow-[0_2px_10px_rgba(15,23,42,0.04)]"
-                    >
-                      <span>FAQ</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </section>
+          {renderHomeSlide(false)}
 
           {/* ───────────────────────────────────────────────────────────
               SLIDE 2: ABOUT (Original Minimalist Pillars Design)
@@ -1262,97 +1462,10 @@ export const Landing: React.FC = () => {
           {/* ───────────────────────────────────────────────────────────
               SLIDE 4: FAQ (Original Split Layout, All Collapsed Until Clicked)
               ─────────────────────────────────────────────────────────── */}
-          <section
-            id="faq"
-            aria-hidden={activeSection !== 'faq'}
-            className={`w-full shrink-0 px-6 sm:px-10 lg:px-20 py-6 sm:py-10 box-border ${
-              activeSection !== 'faq' ? 'max-h-[540px] overflow-hidden' : ''
-            }`}
-          >
-            <div className="max-w-7xl mx-auto w-full">
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start text-left">
-                {/* Header Column */}
-                <div className="lg:col-span-4">
-                  <div className="text-xs font-semibold tracking-[0.14em] uppercase text-[#0052B7] dark:text-blue-400 mb-3">
-                    Frequently Asked Questions
-                  </div>
-                  <h2 className="text-2xl sm:text-3xl lg:text-[2.5rem] font-extrabold text-slate-900 dark:text-white tracking-tight leading-[1.15] mb-4">
-                    Everything you need to know.
-                  </h2>
-                  <p className="text-sm sm:text-base lg:text-[17px] text-slate-600 dark:text-slate-300 leading-relaxed">
-                    Find clear answers regarding ARALert workflows, early risk detection, and attendance verification.
-                  </p>
-                </div>
+          {renderFaqSlide(false)}
 
-                {/* Accordion Column */}
-                <div className="lg:col-span-8 rounded-2xl bg-white/95 dark:bg-neutral-900/80 backdrop-blur-xl border border-slate-200/90 dark:border-white/15 divide-y divide-slate-200/85 dark:divide-white/10 shadow-[0_10px_28px_rgba(15,23,42,0.08)] dark:shadow-none overflow-hidden">
-                  {FAQ_DATA.map((faq) => {
-                    const isOpen = openFAQ === faq.id;
-
-                    return (
-                      <div
-                        key={faq.id}
-                        className={`transition-colors duration-200 ${
-                          isOpen
-                            ? 'bg-white/60 dark:bg-white/[0.02]'
-                            : 'hover:bg-white/40 dark:hover:bg-white/[0.01]'
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          id={`faq-question-${faq.id}`}
-                          tabIndex={activeSection === 'faq' ? 0 : -1}
-                          aria-expanded={isOpen}
-                          aria-controls={`faq-answer-${faq.id}`}
-                          onClick={() => toggleFAQ(faq.id)}
-                          className="w-full flex items-center justify-between gap-4 px-6 sm:px-8 py-4 sm:py-5 text-left cursor-pointer select-none group"
-                        >
-                          <span
-                            className={`text-base sm:text-[17px] font-semibold tracking-tight leading-snug transition-colors ${
-                              isOpen
-                                ? 'text-[#0052B7] dark:text-blue-400'
-                                : 'text-slate-900 dark:text-white group-hover:text-[#0052B7] dark:group-hover:text-blue-400'
-                            }`}
-                          >
-                            {faq.question}
-                          </span>
-
-                          <div
-                            className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-all duration-200 ${
-                              isOpen
-                                ? 'bg-[#0052B7]/10 dark:bg-blue-400/15 text-[#0052B7] dark:text-blue-400'
-                                : 'text-slate-400 dark:text-slate-500 group-hover:text-[#0052B7] dark:group-hover:text-blue-400'
-                            }`}
-                          >
-                            <ChevronDown
-                              className={`w-4 h-4 transition-transform duration-200 ease-out ${
-                                isOpen ? 'rotate-180' : ''
-                              }`}
-                            />
-                          </div>
-                        </button>
-
-                        <div
-                          id={`faq-answer-${faq.id}`}
-                          role="region"
-                          aria-labelledby={`faq-question-${faq.id}`}
-                          className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
-                            isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
-                          }`}
-                        >
-                          <div className="overflow-hidden">
-                            <p className="px-6 sm:px-8 pb-5 text-sm sm:text-[15px] text-slate-700 dark:text-slate-200 leading-relaxed">
-                              {faq.answer}
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          </section>
+          {/* ── Trailing Wrap Clone: Home (for seamless right loop from FAQ) ── */}
+          {renderHomeSlide(true)}
         </div>
       </div>
     </div>
