@@ -8,7 +8,9 @@ def migrate_reading_to_filipino(apps, schema_editor):
     User.objects.filter(subject__iexact='Reading').update(subject='Filipino')
     try:
         ApiGrade = apps.get_model('academics', 'ApiGrade')
-        ApiGrade.objects.filter(subject__iexact='Reading').update(subject='Filipino')
+        existing_tables = schema_editor.connection.introspection.table_names()
+        if ApiGrade._meta.db_table in existing_tables:
+            ApiGrade.objects.filter(subject__iexact='Reading').update(subject='Filipino')
     except Exception:
         pass
 
@@ -18,7 +20,9 @@ def reverse_filipino_to_reading(apps, schema_editor):
     User.objects.filter(subject__iexact='Filipino').update(subject='Reading')
     try:
         ApiGrade = apps.get_model('academics', 'ApiGrade')
-        ApiGrade.objects.filter(subject__iexact='Filipino').update(subject='Reading')
+        existing_tables = schema_editor.connection.introspection.table_names()
+        if ApiGrade._meta.db_table in existing_tables:
+            ApiGrade.objects.filter(subject__iexact='Filipino').update(subject='Reading')
     except Exception:
         pass
 

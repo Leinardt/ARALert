@@ -179,6 +179,13 @@ export function SlidingTabBar<T extends string>({
   );
 }
 
+export type SlidingPeriodOptionLabel =
+  | string
+  | {
+      primary: string;
+      secondary?: string;
+    };
+
 interface SlidingPeriodToggleProps<T extends string> {
   options: readonly T[];
   value: T | null;
@@ -188,6 +195,7 @@ interface SlidingPeriodToggleProps<T extends string> {
   className?: string;
   buttonClassName?: string;
   indicatorClassName?: string;
+  optionLabels?: Partial<Record<T, SlidingPeriodOptionLabel>>;
 }
 
 /**
@@ -202,11 +210,14 @@ export function SlidingPeriodToggle<T extends string>({
   className = 'bg-gray-100 dark:bg-[#111111]',
   buttonClassName = 'px-2.5 sm:px-3 py-1 sm:py-1.5 text-[9px] sm:text-[10px]',
   indicatorClassName = 'top-0.5 bottom-0.5 rounded-sm bg-[var(--brand)] shadow-xs',
+  optionLabels,
 }: SlidingPeriodToggleProps<T>) {
   const activeIndex = value ? options.indexOf(value) : -1;
+  const labelKey = optionLabels ? JSON.stringify(optionLabels) : '';
   const { containerRef, setItemRef, pillStyle } = useSlidingIndicator(activeIndex, [
     options.join(','),
     buttonClassName,
+    labelKey,
   ]);
 
   return (
@@ -230,6 +241,7 @@ export function SlidingPeriodToggle<T extends string>({
       />
       {options.map((option, index) => {
         const isActive = value === option;
+        const customLabel = optionLabels?.[option];
         return (
           <button
             key={option}
@@ -244,7 +256,18 @@ export function SlidingPeriodToggle<T extends string>({
                 : 'text-gray-500 dark:text-slate-400 hover:text-gray-900 dark:hover:text-slate-100'
             }`}
           >
-            {option}
+            {customLabel && typeof customLabel === 'object' ? (
+              <span className="flex flex-col items-center leading-none">
+                <span>{customLabel.primary}</span>
+                {customLabel.secondary && (
+                  <span className="text-[7.5px] sm:text-[8px] font-medium normal-case tracking-normal opacity-80 mt-0.5">
+                    {customLabel.secondary}
+                  </span>
+                )}
+              </span>
+            ) : (
+              customLabel ?? option
+            )}
           </button>
         );
       })}

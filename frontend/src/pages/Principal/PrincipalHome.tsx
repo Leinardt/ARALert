@@ -976,8 +976,8 @@ export const PrincipalHome: React.FC = () => {
     if (numericScores.length < 2) return 'neutral';
     const first = numericScores[0];
     const last = numericScores[numericScores.length - 1];
-    if (last > first + 2) return 'up';
-    if (last < first - 2) return 'down';
+    if (last > first) return 'up';
+    if (last < first) return 'down';
     return 'neutral';
   }, [numericScores]);
 

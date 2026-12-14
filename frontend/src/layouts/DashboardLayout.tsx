@@ -597,15 +597,6 @@ export const DashboardLayout: React.FC = () => {
     return 'Dashboard';
   };
 
-  const getStudentPageTitleBikol = () => {
-    const p = location.pathname;
-    if (p.includes('/student/attendance')) return 'Pag-attend (QR)';
-    if (p.includes('/academic-records') || p.includes('/scores')) return 'Mga Record san Score';
-    if (p.includes('/analytics')) return 'Analitika san Progreso';
-    if (p.includes('/profile')) return 'Imo Profile';
-    return 'Pangunahan';
-  };
-
   const [highRiskStudents, setHighRiskStudents] = useState<StudentRiskRow[]>([]);
   const [acknowledgedAlerts, setAcknowledgedAlerts] = useState<Record<string, boolean>>(() => {
     try {
@@ -2931,8 +2922,8 @@ export const DashboardLayout: React.FC = () => {
         {/* Student nav */}
         {user?.role === 'student' && (
           <>
-            <NavSectionHeader label="Pag-aram · Learning" collapsed={collapsed} isFirst />
-            <Link to="/student" onClick={onItemClick} className={navLinkClass(isActive('/student'), collapsed)} title="Pangunahan — Dashboard">
+            <NavSectionHeader label="Learning" collapsed={collapsed} isFirst />
+            <Link to="/student" onClick={onItemClick} className={navLinkClass(isActive('/student'), collapsed)} title="Dashboard">
               <AssetSidebarIcon
                 darkSrc={dashboardDarkDefault}
                 darkActiveSrc={dashboardDarkActive}
@@ -2943,15 +2934,10 @@ export const DashboardLayout: React.FC = () => {
                 size={18}
                 theme={theme}
               />
-              {!collapsed && (
-                <span className="min-w-0 flex flex-col leading-tight">
-                  <span className="truncate font-bold text-[12.5px]">Pangunahan</span>
-                  <span className="truncate text-[9.5px] font-medium opacity-75">Dashboard</span>
-                </span>
-              )}
+              {!collapsed && <span className="truncate">Dashboard</span>}
             </Link>
 
-            <Link to="/student/scores" onClick={onItemClick} className={navLinkClass(isActive('/student/scores') || isActive('/student/academic-records'), collapsed)} title="Mga Record san Score — Academic Records">
+            <Link to="/student/scores" onClick={onItemClick} className={navLinkClass(isActive('/student/scores') || isActive('/student/academic-records'), collapsed)} title="Academic Records">
               <AssetSidebarIcon
                 darkSrc={scoreDarkDefault}
                 darkActiveSrc={scoreDarkActive}
@@ -2962,15 +2948,10 @@ export const DashboardLayout: React.FC = () => {
                 size={18}
                 theme={theme}
               />
-              {!collapsed && (
-                <span className="min-w-0 flex flex-col leading-tight">
-                  <span className="truncate font-bold text-[12.5px]">Mga Score</span>
-                  <span className="truncate text-[9.5px] font-medium opacity-75">Academic Records</span>
-                </span>
-              )}
+              {!collapsed && <span className="truncate">Academic Records</span>}
             </Link>
 
-            <Link to="/student/attendance" onClick={onItemClick} className={navLinkClass(isActive('/student/attendance'), collapsed)} title="Pag-attend (QR) — QR Attendance">
+            <Link to="/student/attendance" onClick={onItemClick} className={navLinkClass(isActive('/student/attendance'), collapsed)} title="QR Attendance">
               <AssetSidebarIcon
                 darkSrc={qrDarkDefault}
                 darkActiveSrc={qrDarkActive}
@@ -2981,16 +2962,11 @@ export const DashboardLayout: React.FC = () => {
                 size={18}
                 theme={theme}
               />
-              {!collapsed && (
-                <span className="min-w-0 flex flex-col leading-tight">
-                  <span className="truncate font-bold text-[12.5px]">Pag-attend (QR)</span>
-                  <span className="truncate text-[9.5px] font-medium opacity-75">QR Attendance</span>
-                </span>
-              )}
+              {!collapsed && <span className="truncate">QR Attendance</span>}
             </Link>
 
-            <NavSectionHeader label="Pag-uswag · Progress" collapsed={collapsed} />
-            <Link to="/student/analytics" onClick={onItemClick} className={navLinkClass(isActive('/student/analytics'), collapsed)} title="Analitika — Data Analytics">
+            <NavSectionHeader label="Progress" collapsed={collapsed} />
+            <Link to="/student/analytics" onClick={onItemClick} className={navLinkClass(isActive('/student/analytics'), collapsed)} title="Data Analytics">
               <AssetSidebarIcon
                 darkSrc={analyticsDarkDefault}
                 darkActiveSrc={analyticsDarkActive}
@@ -3001,12 +2977,7 @@ export const DashboardLayout: React.FC = () => {
                 size={18}
                 theme={theme}
               />
-              {!collapsed && (
-                <span className="min-w-0 flex flex-col leading-tight">
-                  <span className="truncate font-bold text-[12.5px]">Analitika</span>
-                  <span className="truncate text-[9.5px] font-medium opacity-75">Data Analytics</span>
-                </span>
-              )}
+              {!collapsed && <span className="truncate">Data Analytics</span>}
             </Link>
           </>
         )}
@@ -3464,36 +3435,17 @@ export const DashboardLayout: React.FC = () => {
             >
               <Menu size={20} />
             </button>
-            {user?.role === 'student' ? (
-              <div className="shrink-0 min-w-0 flex flex-col leading-tight py-0.5">
-                <h1
-                  className="truncate text-sm sm:text-base font-bold text-slate-900 dark:text-white tracking-tight"
-                  style={{
-                    margin: 0,
-                    fontFamily: 'var(--font-heading)',
-                    letterSpacing: '-0.02em',
-                    lineHeight: 1.2,
-                  }}
-                >
-                  {getStudentPageTitleBikol()}
-                </h1>
-                <span className="truncate text-[10px] font-medium text-slate-500 dark:text-slate-400 leading-tight">
-                  {getPageTitle()}
-                </span>
-              </div>
-            ) : (
-              <h1
-                className="shrink-0 truncate text-sm sm:text-base md:text-lg font-bold text-slate-900 dark:text-white tracking-tight py-1"
-                style={{
-                  margin: 0,
-                  fontFamily: 'var(--font-heading)',
-                  letterSpacing: '-0.02em',
-                  lineHeight: 1.35,
-                }}
-              >
-                {getPageTitle()}
-              </h1>
-            )}
+            <h1
+              className="shrink-0 truncate text-sm sm:text-base md:text-lg font-bold text-slate-900 dark:text-white tracking-tight py-1"
+              style={{
+                margin: 0,
+                fontFamily: 'var(--font-heading)',
+                letterSpacing: '-0.02em',
+                lineHeight: 1.35,
+              }}
+            >
+              {getPageTitle()}
+            </h1>
             <div id="tutor-topbar-class-slot" className="flex items-center min-w-0 flex-1" />
           </div>
 

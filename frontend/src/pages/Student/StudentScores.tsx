@@ -1231,7 +1231,7 @@ export const StudentScores: React.FC = () => {
             >
               {hasScoreData ? <AnimatedCounter value={calculatedAvgScore} decimals={calculatedAvgScore % 1 !== 0 ? 1 : 0} suffix="%" /> : '—'}
             </p>
-            <p className="mt-1 text-[11px] font-bold text-gray-700 dark:text-slate-200 leading-snug">Kabug-usan na porsyento san score ni {studentFirstName}</p>
+            <p className="mt-1 text-[11px] font-bold text-gray-700 dark:text-slate-200 leading-snug">Pantanan na porsyento san score ni {studentFirstName}</p>
             <p className="text-[10px] font-normal text-gray-500 dark:text-slate-400 leading-snug">{studentFirstName}'s average score rate</p>
           </div>
         </div>
@@ -1317,7 +1317,11 @@ export const StudentScores: React.FC = () => {
                 setViewMode(mode);
               }}
               ariaLabel="Score records view period"
-              buttonClassName="h-7 px-1.5 sm:px-3 text-[9px] sm:text-[10px]"
+              buttonClassName="px-2 sm:px-3 py-1 text-[9px] sm:text-[10px]"
+              optionLabels={{
+                week: { primary: 'Semana', secondary: 'Week' },
+                month: { primary: 'Bulan', secondary: 'Month' },
+              }}
             />
           </div>
         </div>

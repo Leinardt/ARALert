@@ -346,9 +346,14 @@ export const ExportStudentQrModal: React.FC<ExportStudentQrModalProps> = ({
 
                   {/* Instructions & Guidelines (Bold Minasbate Primary, Smaller English Below) */}
                   <div>
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-black mb-2.5" style={{ color: '#000000' }}>
-                      INSTRUCTIONS & GUIDELINES
-                    </h3>
+                    <div className="mb-2.5 leading-tight">
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-black" style={{ color: '#000000' }}>
+                        PAAGI
+                      </h3>
+                      <p className="text-[9.5px] font-medium" style={{ color: '#4B5563' }}>
+                        Instructions &amp; Guidelines
+                      </p>
+                    </div>
                     <div className="space-y-2 text-[10.5px] leading-relaxed">
                       {INSTRUCTION_GUIDES.map((guide, idx) => (
                         <div key={idx} className="space-y-0.5">

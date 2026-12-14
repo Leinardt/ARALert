@@ -97,28 +97,28 @@ const getStudentRiskFactorBikol = (row: PerformanceRow): string => {
 
   if (tier === 'high') {
     if (hasLowAttendance && hasLowScore) {
-      return `Hababa an imo attendance (${thresholds.highAttendanceGate}% o mas hababa) kag hababa man an imo average na score.`;
+      return `Hamubo an imo attendance (${thresholds.highAttendanceGate}% o mas hamubo) kag hamubo man an imo average na score.`;
     }
     if (hasLowAttendance) {
-      return `Hababa an imo attendance (${thresholds.highAttendanceGate}% o mas hababa), kaya nasa High Risk bisan maayo an imo score.`;
+      return `Hamubo an imo attendance (${thresholds.highAttendanceGate}% o mas hamubo), kaya nasa High Risk bisan maayo an imo score.`;
     }
     if (hasLowScore) {
-      return 'Hababa an imo average na score bisan regular an imo pag-attend.';
+      return 'Hamubo an imo average na score bisan regular an imo pag-attend.';
     }
-    return 'Hababa an imo average na attendance kag score.';
+    return 'Hamubo an imo average na attendance kag score.';
   }
 
   if (tier === 'moderate' || tier === 'medium') {
     const modAttendance = row.totalDays > 0 && row.attendanceRate < thresholds.lowMinComposite;
     const modScore = row.scoreCount > 0 && row.scoreAvg < thresholds.lowMinComposite;
     if (modAttendance && modScore) {
-      return 'Medyo hababa sa target an imo attendance kag score — kinahanglan bantayan.';
+      return 'Medyo hamubo sa target an imo attendance kag score — kinahanglan bantayan.';
     }
     if (modAttendance) {
-      return 'Medyo hababa sa target an imo attendance — kinahanglan bantayan.';
+      return 'Medyo hamubo sa target an imo attendance — kinahanglan bantayan.';
     }
     if (modScore) {
-      return 'Medyo hababa sa target an imo average na score — kinahanglan bantayan.';
+      return 'Medyo hamubo sa target an imo average na score — kinahanglan bantayan.';
     }
     return 'Tama-tama an imo standing — padayon sa pagbantay.';
   }
@@ -134,7 +134,7 @@ const RiskCalculationInfo: React.FC = () => (
       className="cursor-pointer text-left outline-none leading-tight"
     >
       <span className="block text-[11px] font-bold uppercase tracking-wider text-gray-700 dark:text-slate-200">
-        PAANO GINAKALKULA AN RISK LEVEL
+        PAANO GINCOMPUTE AN RISK LEVEL
       </span>
       <span className="block text-[9.5px] font-medium text-gray-500 dark:text-slate-400">
         How Risk Level Is Calculated
@@ -149,7 +149,7 @@ const RiskCalculationInfo: React.FC = () => (
     </button>
     <span className="pointer-events-none absolute left-0 top-full mt-2 sm:left-full sm:top-1/2 sm:mt-0 sm:ml-2 z-20 hidden w-72 sm:w-80 max-w-[calc(100vw-2rem)] sm:-translate-y-1/2 rounded-lg border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-2.5 sm:px-3 sm:py-2 text-left leading-relaxed text-slate-800 dark:text-white shadow-lg group-hover:block group-focus-within:block">
       <span className="block text-[11px] font-bold">
-        An imo Risk Level hali sa 60% san imo mga score kag 40% san imo attendance.
+        60% kay hali sa imo scores sa mga activities kag 40% naman kay hali sa imo attendance.
       </span>
       <span className="block text-[10px] font-normal text-slate-500 dark:text-slate-400 mt-1">
         {getCompositeFormulaDescription()}
@@ -1092,7 +1092,7 @@ export const StudentAnalytics: React.FC = () => {
             {studentRiskTier === 'High' && (
               <div className="leading-tight mb-0.5">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-gray-900 dark:text-white truncate">
-                  PRESENTE NA RISK LEVEL NI {studentFirstName.toUpperCase()}
+                  AN YANA NA RISK LEVEL NI {studentFirstName.toUpperCase()}
                 </p>
                 <p className="text-[9px] font-medium text-gray-500 dark:text-slate-400 truncate">
                   {studentFirstName}'s Current Risk Level
@@ -1109,7 +1109,7 @@ export const StudentAnalytics: React.FC = () => {
               HIGH RISK
             </p>
             <p className="mt-1 text-[11px] font-bold text-gray-800 dark:text-slate-200 leading-snug">
-              Kinahanglan gilayon san bulig kag gabay san tutor.
+              Kinahanglan dayon san bulig kag gabay san tutor.
             </p>
             <p className="text-[10px] font-normal text-gray-500 dark:text-slate-400 leading-snug">
               Needs immediate help and guidance from your tutor.
@@ -1132,7 +1132,7 @@ export const StudentAnalytics: React.FC = () => {
             {(studentRiskTier === 'Moderate' || studentRiskTier === 'Medium') && (
               <div className="leading-tight mb-0.5">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-gray-900 dark:text-white truncate">
-                  PRESENTE NA RISK LEVEL NI {studentFirstName.toUpperCase()}
+                  AN YANA NA RISK LEVEL NI {studentFirstName.toUpperCase()}
                 </p>
                 <p className="text-[9px] font-medium text-gray-500 dark:text-slate-400 truncate">
                   {studentFirstName}'s Current Risk Level
@@ -1172,7 +1172,7 @@ export const StudentAnalytics: React.FC = () => {
             {studentRiskTier === 'Low' && (
               <div className="leading-tight mb-0.5">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-gray-900 dark:text-white truncate">
-                  PRESENTE NA RISK LEVEL NI {studentFirstName.toUpperCase()}
+                  AN YANA NA RISK LEVEL NI {studentFirstName.toUpperCase()}
                 </p>
                 <p className="text-[9px] font-medium text-gray-500 dark:text-slate-400 truncate">
                   {studentFirstName}'s Current Risk Level
@@ -1258,7 +1258,12 @@ export const StudentAnalytics: React.FC = () => {
                   setTrendPage(0);
                 }}
                 ariaLabel="Filter risk chart by time period"
-                buttonClassName="px-1.5 sm:px-3 py-1 sm:py-1.5 text-[9px] sm:text-[10px]"
+                buttonClassName="px-1.5 sm:px-2.5 py-1 text-[9px] sm:text-[10px]"
+                optionLabels={{
+                  day: { primary: 'Adlaw', secondary: 'Day' },
+                  week: { primary: 'Semana', secondary: 'Week' },
+                  month: { primary: 'Bulan', secondary: 'Month' },
+                }}
               />
               {/* Period navigation arrows */}
               <div className="flex items-center gap-0.5 rounded-md bg-gray-100 p-0.5 dark:bg-[#111111] shrink-0" role="group" aria-label="Scroll between previous and present records">

@@ -316,9 +316,13 @@ export const exportStudentQrToJpeg = async (
   ctx.fillStyle = '#000000';
   ctx.font = "bold 16.5px 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif";
   ctx.textAlign = 'left';
-  ctx.fillText('INSTRUCTIONS & GUIDELINES', 50, bottomY + 28);
+  ctx.fillText('PAAGI', 50, bottomY + 26);
 
-  let curY = bottomY + 56;
+  ctx.fillStyle = '#4B5563';
+  ctx.font = "500 12px 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.fillText('Instructions & Guidelines', 50, bottomY + 42);
+
+  let curY = bottomY + 64;
   for (const guide of INSTRUCTION_GUIDES) {
     ctx.font = "bold 13.5px 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif";
     ctx.fillStyle = '#000000';
@@ -447,10 +451,15 @@ export const exportStudentQrToPdf = async (
   pdf.setTextColor(0, 0, 0);
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(10);
-  pdf.text('INSTRUCTIONS & GUIDELINES', 20, bottomY + 6.8);
+  pdf.text('PAAGI', 20, bottomY + 6.2);
+
+  pdf.setTextColor(75, 85, 99);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(7.5);
+  pdf.text('Instructions & Guidelines', 20, bottomY + 10.2);
 
   const maxWidth = pageWidth - 40;
-  let bY = bottomY + 13;
+  let bY = bottomY + 15.5;
   for (const guide of INSTRUCTION_GUIDES) {
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(8.2);
@@ -644,16 +653,28 @@ export const exportStudentQrToDocx = async (
             ],
           }),
 
-          // Bottom Section: INSTRUCTIONS & GUIDELINES
+          // Bottom Section: PAAGI (Instructions & Guidelines)
           new Paragraph({
             alignment: AlignmentType.LEFT,
-            spacing: { before: 120, after: 60 },
+            spacing: { before: 120, after: 12 },
             children: [
               new TextRun({
-                text: 'INSTRUCTIONS & GUIDELINES',
+                text: 'PAAGI',
                 bold: true,
                 size: 20,
                 color: '000000',
+                font: 'Poppins',
+              }),
+            ],
+          }),
+          new Paragraph({
+            alignment: AlignmentType.LEFT,
+            spacing: { before: 0, after: 60 },
+            children: [
+              new TextRun({
+                text: 'Instructions & Guidelines',
+                size: 16,
+                color: '4B5563',
                 font: 'Poppins',
               }),
             ],
