@@ -44,6 +44,75 @@ import { AnimatedCounter } from '../../components/AnimatedCounter';
 
 type PrincipalChartPoint = CompositeTrendPoint;
 
+interface PrincipalTrendSeries {
+  id: string;
+  name: string;
+  shortName: string;
+  color: string;
+  kind: 'tutor' | 'class';
+  data: PrincipalChartPoint[];
+}
+
+const PRINCIPAL_SERIES_PALETTE = [
+  '#2563EB', // Royal Blue
+  '#9333EA', // Vivid Purple
+  '#EC4899', // Magenta Pink
+  '#06B6D4', // Bright Cyan
+  '#64748B', // Cool Slate
+  '#A16207', // Bronze Brown
+  '#D946EF', // Fuchsia
+  '#0284C7', // Deep Sky
+] as const;
+
+const formatTutorShortLabel = (
+  tutorUser: Pick<User, 'first_name' | 'last_name' | 'full_name'> | null | undefined,
+  fallbackName: string
+): string => {
+  const rawFromUser = (tutorUser?.first_name || '').trim();
+  const fullName = (tutorUser?.full_name || fallbackName || '').trim();
+  let rawFirst = rawFromUser;
+  if (!rawFirst && fullName) {
+    if (fullName.includes(',')) {
+      const afterComma = fullName.split(',')[1]?.trim() || '';
+      rawFirst = afterComma.split(/\s+/)[0] || fullName.split(',')[0].trim();
+    } else {
+      rawFirst = fullName.split(/\s+/)[0] || '';
+    }
+  }
+  const formattedFirst = rawFirst
+    .toLowerCase()
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+  return !formattedFirst || formattedFirst.toLowerCase() === 'tutor'
+    ? 'TUTOR'
+    : `TUTOR ${formattedFirst}`;
+};
+
+const formatCompactClassSeriesLabel = (cohort: string): string => {
+  const cleaned = cohort.replace(/\bGRADE\s*(\d+)\b/i, 'G$1').replace(/\s*[-–—]\s*/g, '-').trim();
+  return cleaned.toUpperCase();
+};
+
+const alignSeriesPointsToSlots = (
+  seriesPoints: PrincipalChartPoint[],
+  baseSlots: PrincipalChartPoint[]
+): PrincipalChartPoint[] => {
+  const byRange = new Map(seriesPoints.map((pt) => [pt.dateRange, pt]));
+  return baseSlots.map((slot) => {
+    const match =
+      byRange.get(slot.dateRange) ||
+      seriesPoints.find((pt) => pt.label === slot.label);
+    return match
+      ? match
+      : {
+          ...slot,
+          value: null,
+          actualCount: 0,
+          attendanceCount: 0,
+          assessmentLabels: [],
+        };
+  });
+};
+
 const formatShortDateRange = (label: string): string => {
   const match = label.match(/^([A-Za-z]+)\s+(\d+)\s*[–—\-]\s*([A-Za-z]+)\s+(\d+)$/);
   if (match) {
@@ -63,10 +132,13 @@ type TrendFilter = 'day' | 'week' | 'month';
 const InteractivePrincipalPerformanceChart: React.FC<{
   data: PrincipalChartPoint[];
   trendFilter: TrendFilter;
-}> = ({ data, trendFilter }) => {
+  multiSeries?: PrincipalTrendSeries[];
+  highlightedSeriesId?: string | null;
+}> = ({ data, trendFilter, multiSeries, highlightedSeriesId = null }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const [dimensions, setDimensions] = useState({ width: 800, height: 260 });
+  const isMultiSeriesMode = Boolean(multiSeries && multiSeries.length > 0);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -121,24 +193,25 @@ const InteractivePrincipalPerformanceChart: React.FC<{
     (p): p is typeof p & { value: number; y: number } => p.value !== null && p.y !== null
   );
 
-  let pathD = '';
-  if (validPoints.length > 0) {
-    pathD = `M ${validPoints[0].x} ${validPoints[0].y}`;
-    for (let i = 1; i < validPoints.length; i++) {
-      const p0 = validPoints[i - 1];
-      const p1 = validPoints[i];
-      const cp1x = p0.x + (p1.x - p0.x) / 3;
-      const cp1y = p0.y;
-      const cp2x = p1.x - (p1.x - p0.x) / 3;
-      const cp2y = p1.y;
-      pathD += ` C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${p1.x} ${p1.y}`;
-    }
-  }
-
-  const areaD =
-    validPoints.length > 1
-      ? `${pathD} L ${validPoints[validPoints.length - 1].x} ${paddingTop + chartH} L ${validPoints[0].x} ${paddingTop + chartH} Z`
-      : '';
+  const plottedMultiSeries = useMemo(() => {
+    if (!multiSeries || multiSeries.length === 0) return [];
+    const slotCount = Math.max(1, data.length - 1);
+    return multiSeries.map((series) => {
+      const mapped = series.data.map((d, idx) => {
+        const x = paddingLeft + (idx * chartW) / slotCount;
+        const y = d.value !== null ? paddingTop + chartH - (d.value / 100) * chartH : null;
+        return { x, y, ...d };
+      });
+      const valid = mapped.filter(
+        (p): p is typeof p & { value: number; y: number } => p.value !== null && p.y !== null
+      );
+      return {
+        ...series,
+        points: mapped,
+        validPoints: valid,
+      };
+    });
+  }, [multiSeries, data.length, paddingLeft, chartW, paddingTop, chartH]);
 
   const getMobileLabelLines = (label: string): [string, string?] => {
     if (trendFilter === 'week') {
@@ -162,7 +235,9 @@ const InteractivePrincipalPerformanceChart: React.FC<{
     return [label];
   };
 
-  const chartAnimationKey = `principalHome_${trendFilter}_${points.length}_${points.map((p) => p.value).join('-')}`;
+  const chartAnimationKey = isMultiSeriesMode
+    ? `principalHome_multi_${trendFilter}_${points.length}_${plottedMultiSeries.map((s) => `${s.id}:${s.points.map((p) => p.value).join(',')}`).join('|')}`
+    : `principalHome_${trendFilter}_${points.length}_${points.map((p) => p.value).join('-')}`;
 
   return (
     <div ref={containerRef} className="relative flex-1 w-full h-full min-h-[196px] sm:min-h-[220px] select-none min-w-0 overflow-hidden">
@@ -287,7 +362,7 @@ const InteractivePrincipalPerformanceChart: React.FC<{
           );
         })}
 
-        {/* X-axis date labels (complete dates for every point matching Student/Tutor Home) */}
+        {/* X-axis date labels (complete dates for every point matching Student/Tutor/Admin Home) */}
         {points.map((p, idx) => {
           let textAnchor: 'start' | 'middle' | 'end' = 'middle';
           let labelX = p.x;
@@ -343,9 +418,68 @@ const InteractivePrincipalPerformanceChart: React.FC<{
           );
         })}
 
-        {/* Animated Directional Trend Line & Subtle Area */}
+        {/* Animated Trend Lines (Directional Green/Orange/Red segments; distinct dot colors in multi-line mode) */}
         <g key={chartAnimationKey}>
-          {(() => {
+          {isMultiSeriesMode ? (
+            plottedMultiSeries.map((series, sIdx) => {
+              const isDimmed =
+                highlightedSeriesId !== null && highlightedSeriesId !== series.id;
+              const isFocused = highlightedSeriesId === series.id;
+              const segments = buildDirectionalSegments(
+                series.validPoints.map((p) => ({ x: p.x, y: p.y, value: p.value })),
+                paddingTop + chartH
+              );
+              return (
+                <g
+                  key={series.id}
+                  style={{
+                    opacity: isDimmed ? 0.18 : 1,
+                    transition: 'opacity 180ms ease',
+                  }}
+                >
+                  <clipPath id={`principal-series-clip-${sIdx}`}>
+                    <rect
+                      x={paddingLeft - 12}
+                      y={paddingTop - 20}
+                      width={chartW + 24}
+                      height={chartH + 40}
+                      className="chart-line-sweep"
+                      style={{
+                        transformOrigin: `${paddingLeft - 12}px 0px`,
+                        animationDelay: `${(sIdx * 0.12).toFixed(2)}s`,
+                      }}
+                    />
+                  </clipPath>
+                  <g clipPath={`url(#principal-series-clip-${sIdx})`}>
+                    {segments.map((seg, segIdx) => (
+                      <path
+                        key={`${series.id}-seg-${segIdx}`}
+                        d={seg.d}
+                        fill="none"
+                        stroke={seg.color}
+                        strokeWidth={isFocused ? 3.25 : 2.35}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    ))}
+                  </g>
+                  {series.validPoints.map((p, idx) => (
+                    <circle
+                      key={`${series.id}-dot-${idx}`}
+                      cx={p.x}
+                      cy={p.y}
+                      r={isFocused ? 5 : 4.2}
+                      fill={series.color}
+                      stroke="white"
+                      strokeWidth="1.5"
+                      className="chart-marker-pop"
+                      style={{ animationDelay: `${Math.min(1.2, 0.35 + sIdx * 0.06 + idx * 0.06)}s` }}
+                    />
+                  ))}
+                </g>
+              );
+            })
+          ) : (() => {
             const segments = buildDirectionalSegments(
               validPoints.map((p) => ({ x: p.x, y: p.y, value: p.value })),
               paddingTop + chartH
@@ -410,15 +544,16 @@ const InteractivePrincipalPerformanceChart: React.FC<{
           })()}
         </g>
 
-        {/* Milestone assessment dots */}
-        {validPoints.map((p, idx) =>
-          p.assessmentLabels.length > 0 ? (
-            <g key={`milestone-dot-${idx}`}>
-              <circle cx={p.x} cy={p.y} r="8.5" fill="#38BDF8" opacity="0.45" filter="url(#principalChartGlow)" />
-              <circle cx={p.x} cy={p.y} r="4.5" fill="#0284C7" stroke="#BAE6FD" strokeWidth="2" />
-            </g>
-          ) : null
-        )}
+        {/* Milestone assessment dots (Single-series mode) */}
+        {!isMultiSeriesMode &&
+          validPoints.map((p, idx) =>
+            p.assessmentLabels.length > 0 ? (
+              <g key={`milestone-dot-${idx}`}>
+                <circle cx={p.x} cy={p.y} r="8.5" fill="#38BDF8" opacity="0.45" filter="url(#principalChartGlow)" />
+                <circle cx={p.x} cy={p.y} r="4.5" fill="#0284C7" stroke="#BAE6FD" strokeWidth="2" />
+              </g>
+            ) : null
+          )}
 
         {/* Vertical line and dots on hover */}
         {hoveredIdx !== null && points[hoveredIdx] && (
@@ -433,15 +568,30 @@ const InteractivePrincipalPerformanceChart: React.FC<{
               strokeDasharray="3 3"
               opacity="0.75"
             />
-            {points[hoveredIdx].y !== null && points[hoveredIdx].value !== null && (() => {
-              const hoverColor = getScoreRiskColorHex(points[hoveredIdx].value as number);
-              return (
-                <>
-                  <circle cx={points[hoveredIdx].x} cy={points[hoveredIdx].y} r="8" fill={hoverColor} opacity="0.22" />
-                  <circle cx={points[hoveredIdx].x} cy={points[hoveredIdx].y} r="4.5" fill={hoverColor} stroke="#FFFFFF" strokeWidth="1.5" />
-                </>
-              );
-            })()}
+            {isMultiSeriesMode ? (
+              plottedMultiSeries.map((series) => {
+                const pt = series.points[hoveredIdx];
+                if (!pt || pt.y === null) return null;
+                const isDimmed =
+                  highlightedSeriesId !== null && highlightedSeriesId !== series.id;
+                return (
+                  <g key={`hover-${series.id}`} style={{ opacity: isDimmed ? 0.25 : 1 }}>
+                    <circle cx={pt.x} cy={pt.y} r="7.5" fill={series.color} opacity="0.2" />
+                    <circle cx={pt.x} cy={pt.y} r="4.5" fill={series.color} stroke="white" strokeWidth="1.5" />
+                  </g>
+                );
+              })
+            ) : (
+              points[hoveredIdx].y !== null && points[hoveredIdx].value !== null && (() => {
+                const hoverColor = getScoreRiskColorHex(points[hoveredIdx].value as number);
+                return (
+                  <>
+                    <circle cx={points[hoveredIdx].x} cy={points[hoveredIdx].y} r="8" fill={hoverColor} opacity="0.22" />
+                    <circle cx={points[hoveredIdx].x} cy={points[hoveredIdx].y} r="4.5" fill={hoverColor} stroke="#FFFFFF" strokeWidth="1.5" />
+                  </>
+                );
+              })()
+            )}
           </g>
         )}
 
@@ -507,43 +657,94 @@ const InteractivePrincipalPerformanceChart: React.FC<{
             <div className="font-extrabold text-[11px] text-[#0052B7] dark:text-[#60A5FA] break-words">
               {p.fullDateLabel || p.label}
             </div>
-            <div className="flex items-baseline gap-1 mt-1">
-              {p.value !== null ? (
-                <>
-                  <span
-                    className="text-sm font-extrabold"
-                    style={{
-                      color: getScoreRiskColorHex(p.value),
-                    }}
-                  >
-                    {p.value}%
-                  </span>
-                  <span className="text-[9px] text-slate-500 dark:text-zinc-400">Average Composite Rating</span>
-                </>
-              ) : (
-                <span className="text-[11px] font-semibold text-slate-400 dark:text-zinc-500">
-                  No records logged yet
-                </span>
-              )}
-            </div>
-            {p.assessmentLabels.length > 0 && (
-              <div className="mt-1.5 bg-sky-50 dark:bg-[#0284C7]/20 border border-sky-200 dark:border-[#0284C7]/40 text-sky-700 dark:text-[#38BDF8] px-2 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1.5 shadow-sm dark:shadow-[0_0_8px_rgba(2,132,199,0.25)]">
-                <span className="h-1.5 w-1.5 rounded-full bg-sky-600 dark:bg-[#38BDF8] shadow-none dark:shadow-[0_0_6px_rgba(56,189,248,0.8)] inline-block" />
-                <span className="uppercase tracking-wider">{p.assessmentLabels.join(', ')}</span>
+            {isMultiSeriesMode ? (
+              <div className="mt-1.5 space-y-1">
+                {plottedMultiSeries
+                  .map((s) => ({
+                    id: s.id,
+                    shortName: s.shortName,
+                    color: s.color,
+                    val: s.points[hoveredIdx]?.value ?? null,
+                  }))
+                  .sort((a, b) => (b.val ?? -1) - (a.val ?? -1))
+                  .map((entry) => (
+                    <div key={entry.id} className="flex items-center justify-between gap-3 text-[10.5px]">
+                      <span className="inline-flex items-center gap-1.5 min-w-0">
+                        <span
+                          className="h-2 w-2 rounded-full shrink-0"
+                          style={{ backgroundColor: entry.color }}
+                        />
+                        <span className="truncate font-semibold text-slate-700 dark:text-slate-200 max-w-[155px]">
+                          {entry.shortName}
+                        </span>
+                      </span>
+                      <span
+                        className="font-extrabold tabular-nums shrink-0"
+                        style={{
+                          color:
+                            entry.val === null
+                              ? '#94A3B8'
+                              : entry.val >= RISK_THRESHOLDS.lowMinComposite
+                              ? '#22C55E'
+                              : entry.val >= RISK_THRESHOLDS.moderateMinComposite
+                              ? '#F59E0B'
+                              : '#EF4444',
+                        }}
+                      >
+                        {entry.val !== null ? `${entry.val}%` : '—'}
+                      </span>
+                    </div>
+                  ))}
+                {p.value !== null && (
+                  <div className="mt-1 pt-1 border-t border-slate-100 dark:border-zinc-800 flex items-center justify-between gap-3 text-[10px]">
+                    <span className="font-bold text-slate-500 dark:text-zinc-400">Overall Average</span>
+                    <span className="font-extrabold tabular-nums text-slate-800 dark:text-slate-100">
+                      {p.value}%
+                    </span>
+                  </div>
+                )}
               </div>
+            ) : (
+              <>
+                <div className="flex items-baseline gap-1 mt-1">
+                  {p.value !== null ? (
+                    <>
+                      <span
+                        className="text-sm font-extrabold"
+                        style={{
+                          color: getScoreRiskColorHex(p.value),
+                        }}
+                      >
+                        {p.value}%
+                      </span>
+                      <span className="text-[9px] text-slate-500 dark:text-zinc-400">Average Composite Rating</span>
+                    </>
+                  ) : (
+                    <span className="text-[11px] font-semibold text-slate-400 dark:text-zinc-500">
+                      No records logged yet
+                    </span>
+                  )}
+                </div>
+                {p.assessmentLabels.length > 0 && (
+                  <div className="mt-1.5 bg-sky-50 dark:bg-[#0284C7]/20 border border-sky-200 dark:border-[#0284C7]/40 text-sky-700 dark:text-[#38BDF8] px-2 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1.5 shadow-sm dark:shadow-[0_0_8px_rgba(2,132,199,0.25)]">
+                    <span className="h-1.5 w-1.5 rounded-full bg-sky-600 dark:bg-[#38BDF8] shadow-none dark:shadow-[0_0_6px_rgba(56,189,248,0.8)] inline-block" />
+                    <span className="uppercase tracking-wider">{p.assessmentLabels.join(', ')}</span>
+                  </div>
+                )}
+                <div className="text-[9px] text-slate-500 dark:text-zinc-400 mt-1 border-t border-slate-100 dark:border-zinc-800 pt-1 space-y-0.5">
+                  <div>
+                    {p.actualCount > 0
+                      ? `${p.actualCount} ${p.actualCount === 1 ? 'assessment' : 'assessments'} logged`
+                      : 'No assessments logged'}
+                  </div>
+                  <div>
+                    {(p.attendanceCount ?? 0) > 0
+                      ? `${p.attendanceCount} attendance record${p.attendanceCount === 1 ? '' : 's'}`
+                      : 'No attendance records'}
+                  </div>
+                </div>
+              </>
             )}
-            <div className="text-[9px] text-slate-500 dark:text-zinc-400 mt-1 border-t border-slate-100 dark:border-zinc-800 pt-1 space-y-0.5">
-              <div>
-                {p.actualCount > 0
-                  ? `${p.actualCount} ${p.actualCount === 1 ? 'assessment' : 'assessments'} logged`
-                  : 'No assessments logged'}
-              </div>
-              <div>
-                {(p.attendanceCount ?? 0) > 0
-                  ? `${p.attendanceCount} attendance record${p.attendanceCount === 1 ? '' : 's'}`
-                  : 'No attendance records'}
-              </div>
-            </div>
           </div>
         );
       })()}
@@ -569,6 +770,7 @@ export const PrincipalHome: React.FC = () => {
   const [trendPage, setTrendPage] = useState<number>(0);
   const [selectedTutorId, setSelectedTutorId] = useState<string>('all');
   const [selectedClass, setSelectedClass] = useState<string>('all');
+  const [highlightedSeriesId, setHighlightedSeriesId] = useState<string | null>(null);
   const [isTutorMenuOpen, setIsTutorMenuOpen] = useState(false);
   const [isClassMenuOpen, setIsClassMenuOpen] = useState(false);
   const tutorDropdownRef = useRef<HTMLDivElement>(null);
@@ -964,6 +1166,107 @@ export const PrincipalHome: React.FC = () => {
     });
   }, [filteredStudents, grades, attendance, trendFilter, adminMilestone, trendPage]);
 
+  // Per-tutor intersecting trend lines when consolidated ("ALL TUTORS"), matching AdminHome
+  const multiTutorTrendSeries = useMemo<PrincipalTrendSeries[]>(() => {
+    if (selectedTutorId !== 'all' || tutors.length === 0 || chartTrendData.length === 0) return [];
+
+    const sortedTutors = [...tutors].sort((a, b) => a.name.localeCompare(b.name));
+    const result: PrincipalTrendSeries[] = [];
+
+    sortedTutors.forEach((tutor) => {
+      const tutorStudents = students.filter((s) =>
+        isStudentMatchingChartFilters(s, {
+          tutorId: String(tutor.id),
+          aralLevel: 'all',
+          subject: 'all',
+          classCohort: selectedClass,
+        })
+      );
+      if (tutorStudents.length === 0) return;
+
+      const rawPoints = buildCompositeTrendPoints({
+        students: tutorStudents,
+        grades,
+        attendanceLogs: attendance,
+        trendFilter,
+        trendPage,
+        activeMilestone: adminMilestone,
+      });
+
+      const aligned = alignSeriesPointsToSlots(rawPoints, chartTrendData);
+      if (!aligned.some((p) => p.value !== null)) return;
+
+      const tutorUser = tutorsList.find((tl) => String(tl.id) === String(tutor.id));
+      const fullName =
+        (tutorUser?.full_name || `${tutorUser?.first_name || ''} ${tutorUser?.last_name || ''}`).trim() ||
+        tutor.name;
+      const shortName = formatTutorShortLabel(tutorUser, tutor.name);
+
+      result.push({
+        id: String(tutor.id),
+        name: fullName || shortName,
+        shortName,
+        color: PRINCIPAL_SERIES_PALETTE[result.length % PRINCIPAL_SERIES_PALETTE.length],
+        kind: 'tutor',
+        data: aligned,
+      });
+    });
+
+    return result;
+  }, [selectedTutorId, selectedClass, tutors, tutorsList, students, grades, attendance, trendFilter, trendPage, adminMilestone, chartTrendData]);
+
+  // Per-class intersecting trend lines when a single tutor with multiple classes is selected ("ALL CLASSES"), matching TutorHome
+  const multiClassTrendSeries = useMemo<PrincipalTrendSeries[]>(() => {
+    if (selectedTutorId === 'all' || selectedClass !== 'all' || chartClasses.length <= 1 || chartTrendData.length === 0) {
+      return [];
+    }
+
+    const result: PrincipalTrendSeries[] = [];
+    chartClasses.forEach((cls) => {
+      const clsStudents = students.filter((s) =>
+        isStudentMatchingChartFilters(s, {
+          tutorId: selectedTutorId,
+          aralLevel: 'all',
+          subject: 'all',
+          classCohort: cls,
+        })
+      );
+      if (clsStudents.length === 0) return;
+
+      const rawPoints = buildCompositeTrendPoints({
+        students: clsStudents,
+        grades,
+        attendanceLogs: attendance,
+        trendFilter,
+        trendPage,
+        activeMilestone: adminMilestone,
+      });
+
+      const aligned = alignSeriesPointsToSlots(rawPoints, chartTrendData);
+      if (!aligned.some((p) => p.value !== null)) return;
+
+      result.push({
+        id: cls,
+        name: cls,
+        shortName: formatCompactClassSeriesLabel(cls),
+        color: PRINCIPAL_SERIES_PALETTE[result.length % PRINCIPAL_SERIES_PALETTE.length],
+        kind: 'class',
+        data: aligned,
+      });
+    });
+
+    return result.length > 1 ? result : [];
+  }, [selectedTutorId, selectedClass, chartClasses, students, grades, attendance, trendFilter, trendPage, adminMilestone, chartTrendData]);
+
+  const activeMultiSeries = useMemo<PrincipalTrendSeries[]>(() => {
+    if (selectedTutorId === 'all') return multiTutorTrendSeries;
+    return multiClassTrendSeries;
+  }, [selectedTutorId, multiTutorTrendSeries, multiClassTrendSeries]);
+
+  useEffect(() => {
+    setHighlightedSeriesId(null);
+  }, [selectedTutorId, selectedClass, trendFilter, trendPage]);
+
   // High/Low score calculations
   const numericScores = useMemo(
     () => chartTrendData.map((d) => d.value).filter((v): v is number => v !== null),
@@ -1139,18 +1442,162 @@ export const PrincipalHome: React.FC = () => {
             </div>
           </div>
           <div className="bg-white dark:bg-[#111111] border border-gray-200 dark:border-[#1A1A1A] rounded-md p-3.5 sm:p-4 flex flex-col w-full min-w-0 max-w-full shadow-sm">
-            {/* ── Row 1: Card Title & Period Toggles ── */}
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3 shrink-0 pb-2.5 sm:pb-3 border-b border-gray-100 dark:border-[#1A1A1A] min-w-0">
-              <div className="min-w-0">
-                <h3 className="text-[11px] sm:text-sm font-bold text-gray-900 dark:text-slate-100 uppercase tracking-tight truncate">
-                  {selectedTutorObj
-                    ? `${selectedTutorObj.name.toUpperCase()}'S STUDENTS PERFORMANCE TREND`
-                    : 'PNAHS ARAL PERFORMANCE TREND'}
-                </h3>
+            {/* ── Row 1: Card Title ── */}
+            <div className="shrink-0 pb-2 border-b border-gray-100 dark:border-[#1A1A1A] min-w-0">
+              <h3 className="text-[11px] sm:text-sm font-bold text-gray-900 dark:text-slate-100 uppercase tracking-tight truncate">
+                {selectedTutorObj
+                  ? `${selectedTutorObj.name.toUpperCase()}'S STUDENTS PERFORMANCE TREND`
+                  : 'PNAHS ARAL PERFORMANCE TREND'}
+              </h3>
+            </div>
+
+            {/* ── Row 2: All Filters in One Line (Tutor & Class Dropdowns + Date Period Filters) ── */}
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2 pt-2.5 pb-1 w-full relative z-30">
+              {/* Left: Tutor & Class Filter Dropdowns */}
+              <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap sm:flex-nowrap">
+                {/* Tutor Filter Dropdown */}
+                <div className={`relative min-w-[125px] flex-1 sm:flex-initial sm:w-[165px] ${isTutorMenuOpen ? 'z-50' : 'z-20'}`} ref={tutorDropdownRef}>
+                  <button
+                    type="button"
+                    aria-label="Filter by Tutor"
+                    aria-haspopup="listbox"
+                    aria-expanded={isTutorMenuOpen}
+                    onClick={() => {
+                      setIsTutorMenuOpen((prev) => !prev);
+                      setIsClassMenuOpen(false);
+                    }}
+                    className="flex h-8 w-full items-center justify-between gap-1.5 rounded-xl border border-gray-200 bg-gray-50 dark:border-[#1A1A1A] dark:bg-[#111111] px-2.5 text-[10px] sm:text-[11px] font-bold uppercase tracking-normal text-gray-700 dark:text-slate-200 transition hover:border-gray-300 dark:hover:border-[#262626] focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/20 cursor-pointer shadow-2xs"
+                  >
+                    <span className="truncate">{selectedTutorLabel}</span>
+                    <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-gray-400 transition-transform ${isTutorMenuOpen ? 'rotate-180' : ''}`} />
+                  </button>
+                  {isTutorMenuOpen && (
+                    <div
+                      className="absolute left-0 top-full z-50 mt-1 w-56 sm:w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-gray-200 bg-white dark:border-[#1A1A1A] dark:bg-[#0A0A0A] shadow-xl overflow-hidden"
+                    >
+                      <div
+                        className="max-h-60 overflow-y-auto dropdown-scroll p-1.5"
+                        role="listbox"
+                      >
+                        <button
+                          type="button"
+                          role="option"
+                          aria-selected={selectedTutorId === 'all'}
+                          onClick={() => {
+                            setSelectedTutorId('all');
+                            setTrendPage(0);
+                            setIsTutorMenuOpen(false);
+                          }}
+                          className={`block w-full truncate rounded-lg px-3 py-2 text-left text-xs font-semibold transition cursor-pointer ${
+                            selectedTutorId === 'all'
+                              ? 'bg-[var(--brand)] text-white'
+                              : 'text-gray-700 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-[#1A1A1A]'
+                          }`}
+                        >
+                          ALL TUTORS
+                        </button>
+                        {[...tutors]
+                          .sort((a, b) => a.name.localeCompare(b.name))
+                          .map((tutor) => {
+                            const isSel = String(selectedTutorId) === String(tutor.id);
+                            return (
+                              <button
+                                key={tutor.id}
+                                type="button"
+                                role="option"
+                                aria-selected={isSel}
+                                onClick={() => {
+                                  setSelectedTutorId(String(tutor.id));
+                                  setTrendPage(0);
+                                  setIsTutorMenuOpen(false);
+                                }}
+                                className={`block w-full truncate rounded-lg px-3 py-2 text-left text-xs font-semibold transition cursor-pointer ${
+                                  isSel
+                                    ? 'bg-[var(--brand)] text-white'
+                                    : 'text-gray-700 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-[#1A1A1A]'
+                                }`}
+                              >
+                                {tutor.name.toUpperCase()}
+                              </button>
+                            );
+                          })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Class Filter Dropdown (defaults to ALL CLASSES, filled with tutor's classes once selected) */}
+                <div className={`relative min-w-[120px] flex-1 sm:flex-initial sm:w-[155px] ${isClassMenuOpen ? 'z-50' : 'z-20'}`} ref={classDropdownRef}>
+                  <button
+                    type="button"
+                    aria-label="Filter by Class"
+                    aria-haspopup="listbox"
+                    aria-expanded={isClassMenuOpen}
+                    onClick={() => {
+                      setIsClassMenuOpen((prev) => !prev);
+                      setIsTutorMenuOpen(false);
+                    }}
+                    className="flex h-8 w-full items-center justify-between gap-1.5 rounded-xl border border-gray-200 bg-gray-50 dark:border-[#1A1A1A] dark:bg-[#111111] px-2.5 text-[10px] sm:text-[11px] font-bold uppercase tracking-normal text-gray-700 dark:text-slate-200 transition hover:border-gray-300 dark:hover:border-[#262626] focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/20 cursor-pointer shadow-2xs"
+                  >
+                    <span className="truncate">{selectedClassLabel}</span>
+                    <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-gray-400 transition-transform ${isClassMenuOpen ? 'rotate-180' : ''}`} />
+                  </button>
+                  {isClassMenuOpen && (
+                    <div
+                      className="absolute right-0 sm:left-0 top-full z-50 mt-1 w-56 sm:w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-gray-200 bg-white dark:border-[#1A1A1A] dark:bg-[#0A0A0A] shadow-xl overflow-hidden"
+                    >
+                      <div
+                        className="max-h-60 overflow-y-auto dropdown-scroll p-1.5"
+                        role="listbox"
+                      >
+                        <button
+                          type="button"
+                          role="option"
+                          aria-selected={selectedClass === 'all'}
+                          onClick={() => {
+                            setSelectedClass('all');
+                            setTrendPage(0);
+                            setIsClassMenuOpen(false);
+                          }}
+                          className={`block w-full truncate rounded-lg px-3 py-2 text-left text-xs font-semibold transition cursor-pointer ${
+                            selectedClass === 'all'
+                              ? 'bg-[var(--brand)] text-white'
+                              : 'text-gray-700 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-[#1A1A1A]'
+                          }`}
+                        >
+                          ALL CLASSES
+                        </button>
+                        {chartClasses.map((cls) => {
+                          const isSel = selectedClass === cls;
+                          return (
+                            <button
+                              key={cls}
+                              type="button"
+                              role="option"
+                              aria-selected={isSel}
+                              onClick={() => {
+                                setSelectedClass(cls);
+                                setTrendPage(0);
+                                setIsClassMenuOpen(false);
+                              }}
+                              className={`block w-full truncate rounded-lg px-3 py-2 text-left text-xs font-semibold transition cursor-pointer ${
+                                isSel
+                                  ? 'bg-[var(--brand)] text-white'
+                                  : 'text-gray-700 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-[#1A1A1A]'
+                              }`}
+                            >
+                              {cls}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
 
-              <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 w-full sm:w-auto shrink-0 flex-nowrap">
-                {/* Period Toggles (DAY / WEEK / MONTH) */}
+              {/* Right: Period Toggles (DAY / WEEK / MONTH) + Date Range Navigation */}
+              <div className="flex items-center justify-between md:justify-end gap-1.5 sm:gap-2 w-full md:w-auto shrink-0 flex-nowrap">
                 <SlidingPeriodToggle
                   options={['day', 'week', 'month'] as const}
                   value={trendFilter}
@@ -1159,9 +1606,8 @@ export const PrincipalHome: React.FC = () => {
                     setTrendPage(0);
                   }}
                   ariaLabel="Performance trend period"
-                  buttonClassName="px-1.5 sm:px-3.5 py-1 sm:py-1.5 text-[9px] sm:text-[10px]"
+                  buttonClassName="px-1.5 sm:px-3 py-1 sm:py-1.5 text-[9px] sm:text-[10px]"
                 />
-                {/* Period navigation arrows */}
                 <div className="flex items-center gap-0.5 rounded-md bg-gray-100 p-0.5 dark:bg-[#111111] shrink-0" role="group" aria-label="Scroll between previous and present records">
                   <button
                     type="button"
@@ -1190,153 +1636,59 @@ export const PrincipalHome: React.FC = () => {
               </div>
             </div>
 
-            {/* ── Row 2: Filter Controls Bar (Tutor Dropdown and Handled Classes Dropdown) ── */}
-            <div className="flex items-center gap-2 pt-2.5 pb-1 flex-wrap w-full relative z-30">
-              {/* Tutor Filter Dropdown */}
-              <div className={`relative min-w-[130px] flex-1 max-w-[220px] ${isTutorMenuOpen ? 'z-50' : 'z-20'}`} ref={tutorDropdownRef}>
-                <button
-                  type="button"
-                  aria-label="Filter by Tutor"
-                  aria-haspopup="listbox"
-                  aria-expanded={isTutorMenuOpen}
-                  onClick={() => {
-                    setIsTutorMenuOpen((prev) => !prev);
-                    setIsClassMenuOpen(false);
-                  }}
-                  className="flex h-8 w-full items-center justify-between gap-1.5 sm:gap-2 rounded-xl border border-gray-200 bg-gray-50 dark:border-[#1A1A1A] dark:bg-[#111111] px-2.5 text-[10px] sm:text-[11px] font-bold uppercase tracking-normal text-gray-700 dark:text-slate-200 transition hover:border-gray-300 dark:hover:border-[#262626] focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/20 cursor-pointer shadow-2xs"
-                >
-                  <span className="truncate">{selectedTutorLabel}</span>
-                  <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-gray-400 transition-transform ${isTutorMenuOpen ? 'rotate-180' : ''}`} />
-                </button>
-                {isTutorMenuOpen && (
-                  <div
-                    className="absolute left-0 top-full z-50 mt-1 w-56 sm:w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-gray-200 bg-white dark:border-[#1A1A1A] dark:bg-[#0A0A0A] shadow-xl overflow-hidden"
-                  >
-                    <div
-                      className="max-h-60 overflow-y-auto dropdown-scroll p-1.5"
-                      role="listbox"
+            {/* ── Row 3: Dedicated Line for Multi-Tutor / Multi-Class Legend (Right-Aligned) ── */}
+            {activeMultiSeries.length > 0 && (
+              <div
+                className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1.5 pt-2 pb-0.5 w-full"
+                onMouseLeave={() => setHighlightedSeriesId(null)}
+              >
+                {activeMultiSeries.map((series) => {
+                  const isDimmed =
+                    highlightedSeriesId !== null && highlightedSeriesId !== series.id;
+                  return (
+                    <button
+                      key={series.id}
+                      type="button"
+                      onMouseEnter={() => setHighlightedSeriesId(series.id)}
+                      onMouseLeave={() => setHighlightedSeriesId(null)}
+                      onFocus={() => setHighlightedSeriesId(series.id)}
+                      onBlur={() => setHighlightedSeriesId(null)}
+                      onClick={() => {
+                        if (series.kind === 'tutor') {
+                          setSelectedTutorId(series.id);
+                        } else {
+                          setSelectedClass(series.id);
+                        }
+                        setHighlightedSeriesId(null);
+                        setTrendPage(0);
+                      }}
+                      title={`Click to filter by ${series.name}`}
+                      className={`inline-flex items-center gap-1.5 text-[10.5px] font-semibold transition-opacity cursor-pointer select-none ${
+                        isDimmed
+                          ? 'opacity-40 text-gray-500 dark:text-slate-500'
+                          : 'text-gray-700 dark:text-slate-200 hover:text-[var(--brand)]'
+                      }`}
                     >
-                      <button
-                        type="button"
-                        role="option"
-                        aria-selected={selectedTutorId === 'all'}
-                        onClick={() => {
-                          setSelectedTutorId('all');
-                          setTrendPage(0);
-                          setIsTutorMenuOpen(false);
-                        }}
-                        className={`block w-full truncate rounded-lg px-3 py-2 text-left text-xs font-semibold transition cursor-pointer ${
-                          selectedTutorId === 'all'
-                            ? 'bg-[var(--brand)] text-white'
-                            : 'text-gray-700 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-[#1A1A1A]'
-                        }`}
-                      >
-                        ALL TUTORS
-                      </button>
-                      {[...tutors]
-                        .sort((a, b) => a.name.localeCompare(b.name))
-                        .map((tutor) => {
-                          const isSel = String(selectedTutorId) === String(tutor.id);
-                          return (
-                            <button
-                              key={tutor.id}
-                              type="button"
-                              role="option"
-                              aria-selected={isSel}
-                              onClick={() => {
-                                setSelectedTutorId(String(tutor.id));
-                                setTrendPage(0);
-                                setIsTutorMenuOpen(false);
-                              }}
-                              className={`block w-full truncate rounded-lg px-3 py-2 text-left text-xs font-semibold transition cursor-pointer ${
-                                isSel
-                                  ? 'bg-[var(--brand)] text-white'
-                                  : 'text-gray-700 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-[#1A1A1A]'
-                              }`}
-                            >
-                              {tutor.name.toUpperCase()}
-                            </button>
-                          );
-                        })}
-                    </div>
-                  </div>
-                )}
+                      <span
+                        className="inline-block h-2 w-2 rounded-full shrink-0"
+                        style={{ backgroundColor: series.color }}
+                      />
+                      <span className="max-w-[165px] truncate">{series.shortName}</span>
+                    </button>
+                  );
+                })}
               </div>
-
-              {/* Class Filter Dropdown (defaults to ALL CLASSES, filled with tutor's classes once selected) */}
-              <div className={`relative min-w-[130px] flex-1 max-w-[220px] ${isClassMenuOpen ? 'z-50' : 'z-20'}`} ref={classDropdownRef}>
-                <button
-                  type="button"
-                  aria-label="Filter by Class"
-                  aria-haspopup="listbox"
-                  aria-expanded={isClassMenuOpen}
-                  onClick={() => {
-                    setIsClassMenuOpen((prev) => !prev);
-                    setIsTutorMenuOpen(false);
-                  }}
-                  className="flex h-8 w-full items-center justify-between gap-1.5 sm:gap-2 rounded-xl border border-gray-200 bg-gray-50 dark:border-[#1A1A1A] dark:bg-[#111111] px-2.5 text-[10px] sm:text-[11px] font-bold uppercase tracking-normal text-gray-700 dark:text-slate-200 transition hover:border-gray-300 dark:hover:border-[#262626] focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/20 cursor-pointer shadow-2xs"
-                >
-                  <span className="truncate">{selectedClassLabel}</span>
-                  <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-gray-400 transition-transform ${isClassMenuOpen ? 'rotate-180' : ''}`} />
-                </button>
-                {isClassMenuOpen && (
-                  <div
-                    className="absolute right-0 sm:left-0 top-full z-50 mt-1 w-56 sm:w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-gray-200 bg-white dark:border-[#1A1A1A] dark:bg-[#0A0A0A] shadow-xl overflow-hidden"
-                  >
-                    <div
-                      className="max-h-60 overflow-y-auto dropdown-scroll p-1.5"
-                      role="listbox"
-                    >
-                      <button
-                        type="button"
-                        role="option"
-                        aria-selected={selectedClass === 'all'}
-                        onClick={() => {
-                          setSelectedClass('all');
-                          setTrendPage(0);
-                          setIsClassMenuOpen(false);
-                        }}
-                        className={`block w-full truncate rounded-lg px-3 py-2 text-left text-xs font-semibold transition cursor-pointer ${
-                          selectedClass === 'all'
-                            ? 'bg-[var(--brand)] text-white'
-                            : 'text-gray-700 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-[#1A1A1A]'
-                        }`}
-                      >
-                        ALL CLASSES
-                      </button>
-                      {chartClasses.map((cls) => {
-                        const isSel = selectedClass === cls;
-                        return (
-                          <button
-                            key={cls}
-                            type="button"
-                            role="option"
-                            aria-selected={isSel}
-                            onClick={() => {
-                              setSelectedClass(cls);
-                              setTrendPage(0);
-                              setIsClassMenuOpen(false);
-                            }}
-                            className={`block w-full truncate rounded-lg px-3 py-2 text-left text-xs font-semibold transition cursor-pointer ${
-                              isSel
-                                ? 'bg-[var(--brand)] text-white'
-                                : 'text-gray-700 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-[#1A1A1A]'
-                            }`}
-                          >
-                            {cls}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
+            )}
 
             {/* Chart Canvas */}
             <div className="relative h-[210px] sm:h-[240px] w-full mt-3 sm:mt-4 bg-gray-50/60 dark:bg-[#111111] border border-gray-100 dark:border-[#1A1A1A] rounded-lg px-2 py-2 sm:px-4 sm:py-3 overflow-hidden">
               {chartTrendData.length > 0 ? (
-                <InteractivePrincipalPerformanceChart data={chartTrendData} trendFilter={trendFilter} />
+                <InteractivePrincipalPerformanceChart
+                  data={chartTrendData}
+                  trendFilter={trendFilter}
+                  multiSeries={activeMultiSeries.length > 0 ? activeMultiSeries : undefined}
+                  highlightedSeriesId={highlightedSeriesId}
+                />
               ) : (
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 sm:gap-2 px-4 text-center select-none">
                   <BarChart2 className="w-8 h-8 text-gray-200 dark:text-gray-700" />
